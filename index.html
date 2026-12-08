@@ -309,43 +309,6 @@ function mapD(px,py,pz, t){
 
 /* ---------- palette ---------- */
 const RAMP = " .·:;+*x%#@";
-/* laid pigment: a fixed palette of manuscript colours. Every finished
-   colour in the scene snaps to one of these — flat areas of pigment,
-   never a blended gradient. */
-const PIGMENTS = [
-  [10,14,40],    // night indigo
-  [16,34,96],    // lapis deep
-  [28,58,150],   // lapis
-  [70,110,190],  // azurite pale
-  [10,90,95],    // aquamarine deep
-  [44,160,158],  // aquamarine
-  [150,215,200], // aquamarine pale
-  [14,62,34],    // malachite dark
-  [30,105,58],   // malachite mid
-  [46,150,90],   // malachite
-  [96,190,120],  // malachite light
-  [128,170,70],  // green-gold
-  [120,80,34],   // ochre dark
-  [176,128,66],  // ochre
-  [214,186,128], // sand pale
-  [146,100,20],  // gold bronze
-  [240,180,60],  // gold leaf
-  [196,84,44],   // vermilion
-  [168,138,128], // rose stone
-  [88,70,66],    // stone dark
-  [26,30,74],    // cloth indigo
-  [240,244,238], // parchment white
-  [198,203,210]  // moon silver
-];
-function snap(r,g,b){
-  let best = PIGMENTS[0], bd = Infinity;
-  for(let i=0;i<PIGMENTS.length;i++){
-    const p = PIGMENTS[i], dr = r-p[0], dg = g-p[1], db = b-p[2];
-    const d = dr*dr + dg*dg*1.2 + db*db;   // green differences weigh slightly more
-    if(d < bd){ bd = d; best = p; }
-  }
-  return best;
-}
 function shade(mat, lum, px,py,pz, t, dist, nf, day){
   nf = nf || 0; day = day || 0;
   let pathF = 0;
@@ -399,7 +362,6 @@ function shade(mat, lum, px,py,pz, t, dist, nf, day){
   /* daylight lift: the palette's bright endpoints cap out below noon brightness,
      so scale the finished colour by day (day=0 at night: the dark is untouched) */
   const dl = 1 + day*0.38; r=Math.min(255, r*dl); g=Math.min(255, g*dl); b=Math.min(255, b*dl);
-  const pc = snap(r,g,b); r=pc[0]; g=pc[1]; b=pc[2];   // the finished colour is laid pigment, snapped flat
   let idx = Math.floor(lum*(RAMP.length-1));
   if(mat===M_LEAF && lum<0.34) idx = Math.max(1, idx-1);
   return [RAMP[idx], 'rgb('+(r|0)+','+(g|0)+','+(b|0)+')'];
@@ -413,14 +375,15 @@ const SUN = (()=>{ const l=Math.hypot(-0.55,0.42,0.55); return [-0.55/l, 0.42/l,
 function renderFrame(t, nf, day, gold){
   nf = nf || 0; day = day || 0; gold = gold || 0;
   const LF = mix(1.0, 0.58, nf) * (1 + day*0.55);   // the light fails at night, and lifts at noon
-  /* the sky behind the spaces: the same three snapped band colours as the
-     sky branch below, laid as a hard-stop gradient — flat registers of
-     pigment behind the characters, no blending anywhere */
+  /* the sky behind the spaces: same horizon/zenith mixes as the sky branch below,
+     so empty sky reads as sky instead of the frame's near-black CSS ground */
   const bgHzR = mix(196,150,day), bgHzG = mix(110,205,day), bgHzB = mix(84,195,day);
-  const bgHR = mix(mix(bgHzR,216,gold*0.5), 14, nf), bgHG = mix(mix(bgHzG,110,gold*0.5), 18, nf), bgHB = mix(mix(bgHzB,70,gold*0.5), 44, nf);
-  const bgZR = mix(mix(18,28,day), 8, nf), bgZG = mix(mix(36,58,day), 12, nf), bgZB = mix(mix(102,150,day), 38, nf);
-  const bgT = snap(bgZR,bgZG,bgZB), bgM = snap((bgZR+bgHR)/2,(bgZG+bgHG)/2,(bgZB+bgHB)/2), bgH = snap(bgHR,bgHG,bgHB);
-  pre.style.background = 'linear-gradient(to bottom, rgb('+bgT.join(',')+') 0 40%, rgb('+bgM.join(',')+') 40% 54%, rgb('+bgH.join(',')+') 54% 62%, rgb(10,14,40) 62% 100%)';
+  const bgHR = mix(mix(bgHzR,216,gold*0.5), 14, nf)|0, bgHG = mix(mix(bgHzG,110,gold*0.5), 18, nf)|0, bgHB = mix(mix(bgHzB,70,gold*0.5), 44, nf)|0;
+  const bgZR = mix(mix(18,28,day), 8, nf)|0, bgZG = mix(mix(36,58,day), 12, nf)|0, bgZB = mix(mix(102,150,day), 38, nf)|0;
+  /* one flat lapis field for the whole sky (Robert's ruling): a single
+     colour per phase, blended from the zenith/horizon mixes, no gradient */
+  const bgFR = mix(bgHR, bgZR, 0.55)|0, bgFG = mix(bgHG, bgZG, 0.55)|0, bgFB = mix(bgHB, bgZB, 0.55)|0;
+  pre.style.background = 'rgb('+bgFR+','+bgFG+','+bgFB+')';
   const tx=0, ty=1.35, tz=0;
   const camX = tx + rad*Math.cos(el)*Math.sin(az);
   const camY = ty + rad*Math.sin(el);
@@ -477,28 +440,27 @@ function renderFrame(t, nf, day, gold){
         const g = clamp(dy*1.6+0.42, 0, 1);
         const dSun = Math.max(0, dx*SUN[0]+dy*SUN[1]+dz*SUN[2]);
         const sunAmt = Math.pow(dSun, 18) * (1 - nf*0.88) * (0.35 + gold*1.15 + day*0.2);
-        /* banded heaven: three flat registers of pigment — lapis above,
-           aquamarine below — each band snapped from the phase mixes;
-           the horizon register warms to vermilion/rose at the gold hours
-           and all three sink into the lapis-deep family at night */
+        /* lapis zenith; the horizon pale aquamarine by day, warming to
+           vermilion-rose at the gold hours, both sinking to deep indigo at night */
         const hzR = mix(196,150,day), hzG = mix(110,205,day), hzB = mix(84,195,day);
         const hR = mix(mix(hzR,216,gold*0.5), 14, nf), zR = mix(mix(18,28,day), 8, nf);
         const hG = mix(mix(hzG,110,gold*0.5), 18, nf), zG = mix(mix(36,58,day), 12, nf);
         const hB = mix(mix(hzB,70,gold*0.5), 44, nf),  zB = mix(mix(102,150,day), 38, nf);
-        const band = g > 0.66 ? snap(zR,zG,zB) : (g > 0.38 ? snap((hR+zR)/2,(hG+zG)/2,(hB+zB)/2) : snap(hR,hG,hB));
-        let rC = band[0], gC = band[1], bC = band[2];
-        if(sunAmt > 0.5){ rC = 240; gC = 180; bC = 60; }   // the sun: a hard disc of gold leaf, no halo falloff
+        /* flat lapis: one colour for the whole sky this phase; only the
+           sun's glow is added on top of the field */
+        const rC = mix(hR, zR, 0.55)+sunAmt*175;
+        const gC = mix(hG, zG, 0.55)+sunAmt*112;
+        const bC = mix(hB, zB, 0.55)+sunAmt*40;
         const hsh = Math.sin(x*12.9898 + y*78.233)*43758.5453;
         const star = hsh - Math.floor(hsh);
         ch = sunAmt > 0.5 ? '·' : (g > 0.35 && star > (0.996 - nf*0.020) ? '·' : (g < 0.30 && star > 0.90 ? '·' : ' '));
-        col = 'rgb('+rC+','+gC+','+bC+')';
+        col = 'rgb('+(rC|0)+','+(gC|0)+','+(bC|0)+')';
         /* thin dusk clouds, drifting */
         const cl = noise3(dx*2.3 + t*0.010, dy*9.0, dz*2.3);
         const cloudAmt = sstep(0.36, 0.84, cl) * sstep(0.03, 0.22, dy) * (1 - nf*0.55);
         if(cloudAmt > 0.30){
           ch = cloudAmt > 0.62 ? ':' : '·';
-          const cc = snap(rC+(mix(244,240,day)-rC)*cloudAmt*0.65, gC+(mix(196,244,day)-gC)*cloudAmt*0.65, bC+(mix(150,238,day)-bC)*cloudAmt*0.65);
-          col = 'rgb('+cc[0]+','+cc[1]+','+cc[2]+')';
+          col = 'rgb('+((rC+(mix(244,240,day)-rC)*cloudAmt*0.65)|0)+','+((gC+(mix(196,244,day)-gC)*cloudAmt*0.65)|0)+','+((bC+(mix(150,238,day)-bC)*cloudAmt*0.65)|0)+')';
         }
         /* birds crossing at dusk */
         if(nf < 0.6){
