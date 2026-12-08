@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super Flumina — Psalmus 136 · an ASCII machine</title>
+<style>
+  html,body{margin:0;padding:0;background:#0d1420;min-height:100%}
+  body{display:flex;flex-direction:column;align-items:center;padding:26px 10px 34px;
+       font-family:Georgia,'Times New Roman',serif;color:#cdbf9f;
+       background:radial-gradient(120% 90% at 50% 0%,#182638 0%,#0d1420 62%)}
+  h1{font-size:clamp(22px,4.5vw,34px);letter-spacing:.34em;margin:0 0 2px;font-weight:400;color:#e6d9b8;text-align:center;text-indent:.34em}
+  .sub{letter-spacing:.22em;font-size:11px;text-transform:uppercase;color:#7d8aa0;margin:0 0 16px;text-align:center}
+  #frame{border:1px solid #33455e;border-radius:6px;padding:10px 6px;background:#0a101c;box-shadow:0 12px 44px rgba(0,0,0,.55);max-width:100%;overflow:hidden}
+  pre#s{margin:0;font-family:'Courier New',ui-monospace,Menlo,monospace;font-size:clamp(5px,1.32vw,11.5px);line-height:1.04;letter-spacing:0;white-space:pre;color:#9db08a;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+  pre#s:active{cursor:grabbing}
+  #verse{max-width:760px;text-align:center;margin:20px auto 0;padding:0 14px;transition:opacity .8s}
+  #verse .lat{font-style:italic;font-size:clamp(16px,2.6vw,21px);color:#e6d9b8;line-height:1.45}
+  #verse .eng{font-size:clamp(13px,2vw,15px);color:#8d99ae;margin-top:6px;line-height:1.5}
+  #verse .ref{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#5f7089;margin-top:8px}
+  .src{max-width:760px;text-align:center;font-size:12px;color:#5f7089;margin:10px auto 0;padding:0 14px;line-height:1.5}
+  .hint{margin-top:18px;font-size:12px;letter-spacing:.14em;color:#5f7089;text-transform:uppercase;text-align:center}
+  button#pluck{margin-top:14px;background:none;border:1px solid #44597a;color:#cdbf9f;border-radius:999px;
+    padding:7px 20px;font-family:inherit;letter-spacing:.18em;font-size:12px;text-transform:uppercase;cursor:pointer}
+  button#pluck:hover{border-color:#d9a441;color:#ffd97a}
+</style>
+</head>
+<body>
+  <h1>SUPER FLUMINA</h1>
+  <p class="sub">Psalm 137 · Psalmus 136 · By the rivers of Babylon · an ASCII machine</p>
+  <div id="frame"><pre id="s">loading…</pre></div>
+  <div id="verse">
+    <div class="lat" id="vlat"></div>
+    <div class="eng" id="veng"></div>
+    <div class="ref" id="vref"></div>
+  </div>
+  <p class="src">Latin — the Vulgate · English — Douay-Rheims · Numbering shown both ways: Psalm 137 in the Hebrew and RSV count, Psalmus 136 in the Vulgate</p>
+  <button id="pluck" type="button">Pluck the harp</button>
+  <p class="hint">Drag to orbit · Scroll to draw near · P to pluck · Night falls as the verses run</p>
+
+<script>
+"use strict";
+/* ============ Super Flumina — a raymarched ASCII willow ============
+   A weeping willow on a river bank at dusk; harps hang silent in its
+   branches; Babylon across the water. Rendered per character into a
+   single <pre>, in the manner of pelican.ride. Scalar math in the
+   hot loop, cluster early-outs, normals only where they pay.       */
+
+const W = 108, H = 44;
+const pre = document.getElementById('s');
+
+const clamp=(x,a,b)=>x<a?a:(x>b?b:x);
+const mix=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+function noise3(x,y,z){
+  return Math.sin(x*6.1+Math.sin(y*5.3)*1.7)*Math.sin(y*7.3+Math.sin(z*6.7)*1.7)*Math.sin(z*5.9+Math.sin(x*4.9)*1.7);
+}
+
+/* materials */
+const M_WOOD=1, M_LEAF=2, M_HARP=3, M_BANK=4, M_WATER=5, M_STONE=6, M_REED=7;
+
+/* segment distance, scalar: point p to segment a-b with radius r */
+function sdSeg(px,py,pz, ax,ay,az, bx,by,bz, r){
+  const pax=px-ax, pay=py-ay, paz=pz-az;
+  const bax=bx-ax, bay=by-ay, baz=bz-az;
+  let h=(pax*bax+pay*bay+paz*baz)/(bax*bax+bay*bay+baz*baz);
+  h=h<0?0:(h>1?1:h);
+  const dx=pax-bax*h, dy=pay-bay*h, dz=paz-baz*h;
+  return Math.sqrt(dx*dx+dy*dy+dz*dz)-r;
+}
+function sdBox(px,py,pz, cx,cy,cz, bx,by,bz){
+  const qx=Math.abs(px-cx)-bx, qy=Math.abs(py-cy)-by, qz=Math.abs(pz-cz)-bz;
+  const ax=Math.max(qx,0), ay=Math.max(qy,0), az=Math.max(qz,0);
+  return Math.sqrt(ax*ax+ay*ay+az*az)+Math.min(Math.max(qx,Math.max(qy,qz)),0);
+}
+function sdEll(px,py,pz, cx,cy,cz, rx,ry,rz){
+  const x=(px-cx)/rx, y=(py-cy)/ry, z=(pz-cz)/rz;
+  const k0=Math.sqrt(x*x+y*y+z*z);
+  const x2=(px-cx)/(rx*rx), y2=(py-cy)/(ry*ry), z2=(pz-cz)/(rz*rz);
+  const k1=Math.sqrt(x2*x2+y2*y2+z2*z2);
+  return k1>0? k0*(k0/k1) : 0;
+}
+
+/* static geometry tables */
+const LIMBS = [
+  [0.38,3.1,-0.05, 1.5,3.9,0.2,  2.6,3.4,0.4,  3.2,2.2,0.5],
+  [0.38,3.1,-0.05, -1.2,4.0,-0.2, -2.4,3.5,-0.3, -3.0,2.3,-0.2],
+  [0.38,3.1,-0.05, 0.7,4.3,-0.9, 1.1,3.8,-1.9, 1.4,2.6,-2.4],
+  [0.38,3.1,-0.05, -0.5,4.4,0.8, -1.0,3.9,1.7, -1.3,2.7,2.1],
+  [0.38,3.1,-0.05, 0.3,4.6,0.0,  0.5,4.0,0.3,  0.7,3.0,0.4]
+];
+const ENDS = LIMBS.map(L=>[L[9],L[10],L[11]]);
+const BLOBS = [
+  [1.6,3.9,0.3, 1.7,0.85,1.1], [-1.5,4.0,-0.2, 1.7,0.85,1.1],
+  [0.9,4.0,-1.4, 1.4,0.8,1.2], [-0.7,4.1,1.2, 1.4,0.8,1.2],
+  [0.45,4.4,0.1, 1.3,0.8,1.2], [2.9,2.9,0.45, 0.9,1.15,0.8],
+  [-2.7,3.0,-0.25, 0.9,1.15,0.8], [0.4,3.3,0.0, 1.5,0.9,1.4]
+];
+const BABYLON = [
+  [-4.2,0.55,-10.3, 2.2,0.55,1.5], [-4.2,1.60,-10.3, 1.6,0.55,1.1],
+  [-4.2,2.60,-10.3, 1.0,0.55,0.75], [1.8,2.10,-10.6, 0.6,2.1,0.6],
+  [3.6,1.60,-10.4, 0.5,1.6,0.5], [-7.6,1.70,-10.7, 0.55,1.7,0.55],
+  [6.4,1.10,-10.5, 0.7,1.1,0.55]
+];
+
+let swing = 0.55;
+
+/* one harp: hook at (hx,hy,hz), scale s, phase ph */
+function sdHarp(px,py,pz, hx,hy,hz, s, t, ph){
+  const a = Math.sin(t*0.9+ph)*0.07 + swing*Math.sin(t*2.2+ph)*0.35;
+  const ca=Math.cos(a), sa=Math.sin(a);
+  let x=px-hx, y=py-hy, z=pz-hz;
+  const rx = ca*x - sa*y, ry = sa*x + ca*y;
+  x=rx/s; y=ry/s; z=z/s;
+  let d = sdSeg(x,y,z, -0.26,0.00,0, -0.30,-0.95,0, 0.045);
+  d = Math.min(d, sdSeg(x,y,z, 0.26,-0.18,0, 0.30,-0.95,0, 0.045));
+  d = Math.min(d, sdSeg(x,y,z, -0.27,-0.03,0, 0.27,-0.20,0, 0.05));
+  d = Math.min(d, sdBox(x,y,z, 0,-1.00,0, 0.34,0.07,0.06));
+  return d*s;
+}
+
+let _m = 0;
+function mapD(px,py,pz, t){
+  let d = 1e9; _m = 0;
+  /* ground heightfield */
+  let gh = mix(-0.16, 0.0, sstep(-0.95,-0.35,pz));
+  const farF = 1 - sstep(-9.6,-8.8,pz);
+  gh = mix(gh, -0.02, farF);
+  d = py - gh;
+  _m = farF > 0.5 ? M_BANK : (pz < -0.8 ? M_WATER : M_BANK);
+
+  /* trunk (always cheap) */
+  let dd = sdSeg(px,py,pz, 0,0,0.1, 0.12,1.7,0.05, 0.30); if(dd<d){d=dd;_m=M_WOOD;}
+  dd = sdSeg(px,py,pz, 0.12,1.7,0.05, 0.38,3.1,-0.05, 0.20); if(dd<d){d=dd;_m=M_WOOD;}
+
+  /* canopy cluster early-out: sphere c=(0.35,2.9,0) r=3.6 */
+  {
+    const bx=px-0.35, by=py-2.9, bz=pz;
+    const bound = Math.sqrt(bx*bx+by*by+bz*bz) - 3.6;
+    if(bound < d){
+      for(let li=0; li<LIMBS.length; li++){
+        const L = LIMBS[li];
+        for(let i=0;i<3;i++){
+          const o=i*3;
+          dd = sdSeg(px,py,pz, L[o],L[o+1],L[o+2], L[o+3],L[o+4],L[o+5], 0.13-i*0.04);
+          if(dd<d){d=dd;_m=M_WOOD;}
+        }
+      }
+      for(let bi=0; bi<BLOBS.length; bi++){
+        const B = BLOBS[bi];
+        dd = sdEll(px,py,pz, B[0],B[1],B[2], B[3],B[4],B[5]);
+        if(dd < 0.30) dd += noise3(px,py,pz)*0.13*(1-dd/0.30);
+        if(dd<d){d=dd;_m=M_LEAF;}
+      }
+      for(let i=0;i<ENDS.length;i++){
+        const e = ENDS[i];
+        for(let k=-1;k<=1;k++){
+          const sway = Math.sin(t*0.8 + i*1.7 + k)*0.09;
+          const tx=e[0]+k*0.34, ty=e[1]+0.1, tz=e[2]+k*0.15;
+          dd = sdSeg(px,py,pz, tx,ty,tz, tx+sway, Math.max(0.75,ty-1.85), tz+sway*0.5, 0.028);
+          if(dd<d){d=dd;_m=M_LEAF;}
+        }
+      }
+      dd = sdHarp(px,py,pz, 2.45,2.62,0.55, 1.0, t, 0.0); if(dd<d){d=dd;_m=M_HARP;}
+      dd = sdHarp(px,py,pz, -2.15,2.85,0.75, 0.78, t, 2.1); if(dd<d){d=dd;_m=M_HARP;}
+    }
+  }
+
+  /* reeds + stones near the bank */
+  if(py < 1.6 && pz > -1.6 && pz < 0.4){
+    for(let i=0;i<7;i++){
+      const x = -3.4 + i*1.13 + Math.sin(i*7.3)*0.2;
+      const h = 0.65 + (Math.sin(i*3.7)*0.5+0.5)*0.5;
+      dd = sdSeg(px,py,pz, x,0,-0.62, x+Math.sin(t*0.7+i)*0.05, h, -0.66, 0.022);
+      if(dd<d){d=dd;_m=M_REED;}
+    }
+    dd = sdEll(px,py,pz, 1.9,0.02,1.4, 0.42,0.20,0.34); if(dd<d){d=dd;_m=M_STONE;}
+    dd = sdEll(px,py,pz, -2.3,0.02,1.1, 0.30,0.15,0.26); if(dd<d){d=dd;_m=M_STONE;}
+  }
+
+  /* Babylon early-out: sphere c=(0,1.2,-10.4) r=8.8 */
+  {
+    const bx=px, by=py-1.2, bz=pz+10.4;
+    const bound = Math.sqrt(bx*bx+by*by+bz*bz) - 8.8;
+    if(bound < d){
+      for(let i=0;i<BABYLON.length;i++){
+        const B = BABYLON[i];
+        dd = sdBox(px,py,pz, B[0],B[1],B[2], B[3],B[4],B[5]);
+        if(dd<d){d=dd;_m=M_STONE;}
+      }
+    }
+  }
+  return d;
+}
+
+/* ---------- palette ---------- */
+const RAMP = " .·:;+*x%#@";
+function shade(mat, lum, px,py,pz, t, dist){
+  lum = clamp(lum, 0, 1);
+  const fog = sstep(11, 20, dist);
+  let r,g,b;
+  switch(mat){
+    case M_WOOD:  r=mix(74,150,lum);  g=mix(54,112,lum);  b=mix(34,70,lum); break;
+    case M_LEAF:  r=mix(52,148,lum);  g=mix(74,164,lum);  b=mix(44,104,lum); break;
+    case M_REED:  r=mix(44,120,lum);  g=mix(64,138,lum);  b=mix(38,84,lum); break;
+    case M_HARP:  r=mix(120,255,lum); g=mix(84,214,lum);  b=mix(20,110,lum); break;
+    case M_BANK:  r=mix(66,158,lum);  g=mix(56,132,lum);  b=mix(38,92,lum); break;
+    case M_STONE: r=mix(52,128,lum);  g=mix(54,124,lum);  b=mix(76,150,lum); break;
+    case M_WATER: {
+      const glint = Math.sin(px*3.1 + t*1.7 + Math.sin(pz*4.3 - t*1.15)*2.2);
+      if(glint > 0.94) return ['*', 'rgb(214,238,246)'];
+      lum = clamp(lum*0.7 + (glint*0.5+0.5)*0.20, 0, 1);
+      r=mix(24,84,lum); g=mix(44,116,lum); b=mix(66,148,lum);
+      break;
+    }
+    default: r=g=b=120;
+  }
+  r=mix(r,96,fog*0.7); g=mix(g,104,fog*0.7); b=mix(b,128,fog*0.7);
+  let idx = Math.floor(lum*(RAMP.length-1));
+  if(mat===M_LEAF && lum<0.34) idx = Math.max(1, idx-1);
+  return [RAMP[idx], 'rgb('+(r|0)+','+(g|0)+','+(b|0)+')'];
+}
+
+/* ---------- camera & render ---------- */
+let az = 0.55, el = 0.05, rad = 8.6;
+/* low sun, front-left: it rakes the side of the tree the viewer sees */
+const SUN = (()=>{ const l=Math.hypot(-0.55,0.42,0.55); return [-0.55/l, 0.42/l, 0.55/l]; })();
+
+function renderFrame(t, nf){
+  nf = nf || 0;
+  const LF = mix(1.0, 0.58, nf);               // the light itself fails as night falls
+  const tx=0, ty=1.35, tz=0;
+  const camX = tx + rad*Math.cos(el)*Math.sin(az);
+  const camY = ty + rad*Math.sin(el);
+  const camZ = tz + rad*Math.cos(el)*Math.cos(az);
+  let fx=tx-camX, fy=ty-camY, fz=tz-camZ;
+  const fl=Math.hypot(fx,fy,fz); fx/=fl; fy/=fl; fz/=fl;
+  let rx=-fz, ry=0, rz=fx;
+  const rl=Math.hypot(rx,ry,rz)||1; rx/=rl; rz/=rl;
+  const ux=ry*fz-rz*fy, uy=rz*fx-rx*fz, uz=rx*fy-ry*fx;
+  const fov = 1.15, aspect = (H/W)*1.9;
+
+  let html = '', lastCol = null;
+  for(let y=0;y<H;y++){
+    const v = (1 - (y/(H-1))*2) * aspect;
+    for(let x=0;x<W;x++){
+      const u = ((x/(W-1))*2 - 1);
+      let dx = fx*fov + rx*u + ux*v;
+      let dy = fy*fov + ry*u + uy*v;
+      let dz = fz*fov + rz*u + uz*v;
+      const dl = Math.hypot(dx,dy,dz); dx/=dl; dy/=dl; dz/=dl;
+
+      let dist = 0, mat = 0, hitD = -1;
+      let px=camX, py=camY, pz=camZ;
+      for(let i=0;i<44;i++){
+        const dd = mapD(px,py,pz, t);
+        if(dd < 0.012){ mat=_m; hitD=dist; break; }
+        dist += dd*0.88;
+        if(dist > 26) break;
+        px = camX + dx*dist; py = camY + dy*dist; pz = camZ + dz*dist;
+      }
+      let ch, col;
+      if(hitD >= 0){
+        let lum;
+        if(mat === M_WATER){
+          lum = mix(0.44, 0.33, nf);
+        } else if(hitD > 14){
+          lum = 0.42 * LF;   // Babylon and the far shore: flat dusk shade, no normal taps
+        } else {
+          const e = 0.02, d0 = mapD(px,py,pz,t);
+          let nx = mapD(px+e,py,pz,t)-d0, ny = mapD(px,py+e,pz,t)-d0, nz = mapD(px,py,pz+e,t)-d0;
+          const nl = Math.hypot(nx,ny,nz)||1; nx/=nl; ny/=nl; nz/=nl;
+          lum = 0.30 + 0.70*Math.max(0, nx*SUN[0]+ny*SUN[1]+nz*SUN[2]);
+          const ndv = -(nx*dx+ny*dy+nz*dz);
+          const rim = Math.pow(clamp(1-ndv,0,1), 2.5);
+          if(mat===M_LEAF) lum = lum*(0.85 + 0.30*Math.abs(noise3(px*1.7,py*1.7,pz*1.7))) + rim*0.38;
+          if(mat===M_BANK) lum *= 0.90 + 0.16*(noise3(px*1.1,0.4,pz*1.1)*0.5+0.5);
+          if(mat===M_WOOD || mat===M_HARP) lum += rim*0.22;
+          lum *= LF;
+          if(mat===M_HARP) lum += nf*0.10;      // lamplight on the gold, even in the dark
+        }
+        const s = shade(mat, lum, px,py,pz, t, hitD);
+        ch = s[0]; col = s[1];
+      } else {
+        const g = clamp(dy*1.6+0.42, 0, 1);
+        const dSun = Math.max(0, dx*SUN[0]+dy*SUN[1]+dz*SUN[2]);
+        const sunAmt = Math.pow(dSun, 18) * (1 - nf*0.88);      // the sun goes down
+        /* dusk → night: warm pale horizon under a deep blue zenith, both darkening */
+        const rC = mix(mix(74,20,nf), mix(15,3,nf), g)+sunAmt*150;
+        const gC = mix(mix(60,18,nf), mix(24,5,nf), g)+sunAmt*95;
+        const bC = mix(mix(64,32,nf), mix(44,12,nf), g)+sunAmt*34;
+        const hsh = Math.sin(x*12.9898 + y*78.233)*43758.5453;
+        const star = hsh - Math.floor(hsh);
+        ch = sunAmt > 0.5 ? '·' : (g > 0.35 && star > (0.996 - nf*0.020) ? '·' : (g < 0.30 && star > 0.90 ? '·' : ' '));
+        col = 'rgb('+(rC|0)+','+(gC|0)+','+(bC|0)+')';
+        if(ch === ' ' && lastCol) col = lastCol;
+      }
+      if(col !== lastCol){ html += (lastCol===null?'':'</span>') + '<span style="color:'+col+'">'; lastCol = col; }
+      html += ch;
+    }
+    html += '\n';
+  }
+  if(lastCol!==null) html += '</span>';
+  pre.innerHTML = html;
+}
+
+/* ---------- interaction ---------- */
+let dragging=false, px0=0, py0=0;
+pre.addEventListener('pointerdown', e=>{ dragging=true; px0=e.clientX; py0=e.clientY; pre.setPointerCapture(e.pointerId); });
+pre.addEventListener('pointermove', e=>{
+  if(!dragging) return;
+  az -= (e.clientX-px0)*0.006; el = clamp(el + (e.clientY-py0)*0.004, 0.04, 1.05);
+  px0=e.clientX; py0=e.clientY;
+});
+pre.addEventListener('pointerup', ()=>{ dragging=false; });
+pre.addEventListener('wheel', e=>{ e.preventDefault(); rad = clamp(rad + e.deltaY*0.01, 6.5, 15); }, {passive:false});
+
+/* ---------- the pluck: Karplus-Strong strings ---------- */
+let AC = null;
+function pluckString(freq, when, gain, damp){
+  const sr = AC.sampleRate, dur = 2.2, N = Math.round(sr/freq);
+  const buf = AC.createBuffer(1, Math.floor(sr*dur), sr), out = buf.getChannelData(0);
+  const line = new Float32Array(N);
+  for(let i=0;i<N;i++) line[i] = Math.random()*2-1;
+  let idx = 0;
+  const d = (damp===undefined? 0.996 : damp);
+  for(let i=0;i<out.length;i++){
+    const cur = line[idx];
+    const nxt = line[(idx+1)%N];
+    line[idx] = d*0.5*(cur+nxt);
+    out[i] = cur; idx = (idx+1)%N;
+  }
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const g = AC.createGain(); g.gain.value = gain;
+  src.connect(g); g.connect(AC.destination); src.start(when);
+}
+function pluck(){
+  if(!AC) AC = new (window.AudioContext||window.webkitAudioContext)();
+  if(AC.state === 'suspended') AC.resume();
+  const t0 = AC.currentTime + 0.02;
+  [196.00, 233.08, 293.66, 392.00].forEach((f,i)=> pluckString(f, t0 + i*0.11, 0.24));
+  swing = 1.0;
+}
+/* verse 4's answer: the harp begins — one note, a second that dies
+   quickly — and will not sing in a strange land.                  */
+function pluckAnswer(){
+  const t0 = AC.currentTime + 0.05;
+  pluckString(196.00, t0, 0.20);
+  pluckString(293.66, t0 + 0.38, 0.085, 0.986);
+}
+document.getElementById('pluck').addEventListener('click', pluck);
+window.addEventListener('keydown', e=>{ if(e.key==='p'||e.key==='P') pluck(); });
+
+/* ---------- the psalm, verse by verse (Vulgate · Douay-Rheims) ---------- */
+const VERSES = [
+  ["Super flumina Babylonis, illic sedimus et flevimus, cum recordaremur Sion.",
+   "By the rivers of Babylon, there we sat and wept, when we remembered Sion.", "Psalm 137 : 1 · Psalmus 136 : 1"],
+  ["In salicibus in medio eius suspendimus organa nostra.",
+   "On the willows in the midst thereof we hung up our instruments.", "Psalm 137 : 2 · Psalmus 136 : 2"],
+  ["Quia illic interrogaverunt nos, qui captivos duxerunt nos, verba cantionum; et qui abduxerunt nos: Hymnum cantate nobis de canticis Sion.",
+   "For there they that led us into captivity required of us the words of songs. And they that carried us away: Sing ye to us a hymn of the songs of Sion.", "Psalm 137 : 3 · Psalmus 136 : 3"],
+  ["Quomodo cantabimus canticum Domini in terra aliena?",
+   "How shall we sing the song of the Lord in a strange land?", "Psalm 137 : 4 · Psalmus 136 : 4"],
+  ["Si oblitus fuero tui, Ierusalem, oblivioni detur dextera mea.",
+   "If I forget thee, O Jerusalem, let my right hand be forgotten.", "Psalm 137 : 5 · Psalmus 136 : 5"],
+  ["Adhaereat lingua mea faucibus meis, si non meminero tui; si non proposuero Ierusalem in principio laetitiae meae.",
+   "Let my tongue cleave to my jaws, if I do not remember thee: if I make not Jerusalem the beginning of my joy.", "Psalm 137 : 6 · Psalmus 136 : 6"]
+];
+let vi = 0;
+let nightTarget = 0, nightCur = 0;
+const vEl = document.getElementById('verse');
+function showVerse(){
+  nightTarget = vi/(VERSES.length-1);          // dusk at verse 1, full night by verse 6
+  vEl.style.opacity = 0;
+  setTimeout(()=>{
+    document.getElementById('vlat').textContent = VERSES[vi][0];
+    document.getElementById('veng').textContent = VERSES[vi][1];
+    document.getElementById('vref').textContent = VERSES[vi][2];
+    vEl.style.opacity = 1;
+    if(vi === 3){                              // "Quomodo cantabimus…?" — the harp answers
+      swing = Math.max(swing, 0.85);
+      if(typeof AC !== 'undefined' && AC && AC.state === 'running') pluckAnswer();
+    }
+  }, 420);
+}
+vEl.addEventListener('click', ()=>{ vi = (vi+1)%VERSES.length; showVerse(); });
+setInterval(()=>{ vi = (vi+1)%VERSES.length; showVerse(); }, 11000);
+showVerse();
+
+/* ---------- main loop ---------- */
+let last = (typeof performance!=='undefined'? performance.now() : 0), acc = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  swing = Math.max(0.12, swing - dt*0.10);
+  nightCur += (nightTarget-nightCur)*Math.min(1, dt*0.22);
+  acc += dt;
+  if(acc > 0.05){ renderFrame(now/1000, nightCur); acc = 0; }
+}
+if(typeof window !== 'undefined' && typeof requestAnimationFrame !== 'undefined'){
+  requestAnimationFrame(loop);
+}
+if(typeof globalThis !== 'undefined'){ globalThis.__renderFrame = (t,nf)=>renderFrame(t, nf||0); }
+</script>
+</body>
+</html>
