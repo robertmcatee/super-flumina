@@ -34,7 +34,7 @@
     <div class="eng" id="veng"></div>
     <div class="ref" id="vref"></div>
   </div>
-  <p class="src">Latin — the Vulgate · English — Douay-Rheims · Numbering shown both ways: Psalm 137 in the Hebrew and RSV count, Psalmus 136 in the Vulgate</p>
+  <p class="src">Latin — the Vulgate · English — The Grail Psalms · Numbering shown both ways: Psalm 137 in the Hebrew and RSV count, Psalmus 136 in the Vulgate</p>
   <button id="pluck" type="button">Pluck the harp</button>
   <p class="hint">Drag to orbit · Scroll to draw near · P to pluck · Night falls as the verses run</p>
 
@@ -354,17 +354,17 @@ window.addEventListener('keydown', e=>{ if(e.key==='p'||e.key==='P') pluck(); })
 /* ---------- the psalm, verse by verse (Vulgate · Douay-Rheims) ---------- */
 const VERSES = [
   ["Super flumina Babylonis, illic sedimus et flevimus, cum recordaremur Sion.",
-   "By the rivers of Babylon, there we sat and wept, when we remembered Sion.", "Psalm 137 : 1 · Psalmus 136 : 1"],
+   "By the rivers of Babylon there we sat and wept, remembering Zion;", "Psalm 137 : 1 · Psalmus 136 : 1"],
   ["In salicibus in medio eius suspendimus organa nostra.",
-   "On the willows in the midst thereof we hung up our instruments.", "Psalm 137 : 2 · Psalmus 136 : 2"],
+   "On the poplars that grew there we hung up our harps.", "Psalm 137 : 2 · Psalmus 136 : 2"],
   ["Quia illic interrogaverunt nos, qui captivos duxerunt nos, verba cantionum; et qui abduxerunt nos: Hymnum cantate nobis de canticis Sion.",
-   "For there they that led us into captivity required of us the words of songs. And they that carried us away: Sing ye to us a hymn of the songs of Sion.", "Psalm 137 : 3 · Psalmus 136 : 3"],
+   "For it was there that they asked us, our captors, for songs, our oppressors, for joy. “Sing to us,” they said, “one of Zion’s songs.”", "Psalm 137 : 3 · Psalmus 136 : 3"],
   ["Quomodo cantabimus canticum Domini in terra aliena?",
-   "How shall we sing the song of the Lord in a strange land?", "Psalm 137 : 4 · Psalmus 136 : 4"],
+   "O how could we sing the song of the Lord on alien soil?", "Psalm 137 : 4 · Psalmus 136 : 4"],
   ["Si oblitus fuero tui, Ierusalem, oblivioni detur dextera mea.",
-   "If I forget thee, O Jerusalem, let my right hand be forgotten.", "Psalm 137 : 5 · Psalmus 136 : 5"],
+   "If I forget you, Jerusalem, let my right hand wither!", "Psalm 137 : 5 · Psalmus 136 : 5"],
   ["Adhaereat lingua mea faucibus meis, si non meminero tui; si non proposuero Ierusalem in principio laetitiae meae.",
-   "Let my tongue cleave to my jaws, if I do not remember thee: if I make not Jerusalem the beginning of my joy.", "Psalm 137 : 6 · Psalmus 136 : 6"]
+   "O let my tongue cleave to my mouth if I remember you not; if I prize not Jerusalem above all my joys!", "Psalm 137 : 6 · Psalmus 136 : 6"]
 ];
 let vi = 0;
 let nightTarget = 0, nightCur = 0;
