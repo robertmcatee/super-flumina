@@ -110,16 +110,17 @@ const LIMBS = [
   [0.38,3.1,-0.05, -1.2,4.0,-0.2, -2.4,3.5,-0.3, -3.0,2.3,-0.2],
   [0.38,3.1,-0.05, 0.7,4.3,-0.9, 1.1,3.8,-1.9, 1.4,2.6,-2.4],
   [0.38,3.1,-0.05, -0.5,4.4,0.8, -1.0,3.9,1.7, -1.3,2.7,2.1],
-  [0.38,3.1,-0.05, 0.3,4.6,0.0,  0.5,4.0,0.3,  0.7,3.0,0.4],
-  [2.6,3.4,0.4, 4.0,4.9,0.8,  5.4,5.1,1.0,  6.2,4.3,1.1]
+  [0.38,3.1,-0.05, 0.3,4.6,0.0,  0.5,4.0,0.3,  0.7,3.0,0.4]
 ];
 const ENDS = LIMBS.map(L=>[L[9],L[10],L[11]]);
 const BLOBS = [
   [1.6,3.9,0.3, 1.7,0.85,1.1], [-1.5,4.0,-0.2, 1.7,0.85,1.1],
   [0.9,4.0,-1.4, 1.4,0.8,1.2], [-0.7,4.1,1.2, 1.4,0.8,1.2],
-  [0.45,4.4,0.1, 1.3,0.8,1.2], [2.9,2.9,0.45, 0.9,1.15,0.8],
-  [-2.7,3.0,-0.25, 0.9,1.15,0.8], [0.4,3.3,0.0, 1.5,0.9,1.4],
-  [5.9,4.75,1.05, 1.1,0.8,0.85]
+  [0.45,4.4,0.1, 1.3,0.8,1.2], [2.9,2.9,0.45, 0.9,1.3,0.8],
+  [2.2,3.65,0.2, 1.35,0.8,1.0], [-2.2,3.7,0.3, 1.35,0.8,1.0],
+  [0.2,4.8,0.0, 1.25,0.75,1.1], [1.3,3.25,-1.6, 1.1,0.75,1.0],
+  [-1.2,3.35,1.8, 1.1,0.75,1.0],
+  [-2.7,3.0,-0.25, 0.9,1.3,0.8], [0.4,3.3,0.0, 1.5,0.9,1.4]
 ];
 const BABYLON = [
   [-4.2,0.55,-10.3, 2.2,0.55,1.5], [-4.2,1.60,-10.3, 1.6,0.55,1.1],
@@ -181,8 +182,7 @@ function mapD(px,py,pz, t){
   /* canopy cluster early-out: main crown, or the framing limb's sphere */
   {
     const bx=px-0.35, by=py-2.9, bz=pz;
-    const b2x=px-4.6, b2y=py-4.3, b2z=pz-0.8;
-    const bound = Math.min(Math.sqrt(bx*bx+by*by+bz*bz) - 3.6, Math.sqrt(b2x*b2x+b2y*b2y+b2z*b2z) - 2.7);
+    const bound = Math.sqrt(bx*bx+by*by+bz*bz) - 3.6;
     if(bound < d){
       for(let li=0; li<LIMBS.length; li++){
         const L = LIMBS[li];
@@ -200,10 +200,10 @@ function mapD(px,py,pz, t){
       }
       for(let i=0;i<ENDS.length;i++){
         const e = ENDS[i];
-        for(let k=-1;k<=1;k++){
+        for(let k=-2;k<=2;k++){
           const sway = Math.sin(t*0.8 + i*1.7 + k)*0.09;
-          const tx=e[0]+k*0.34, ty=e[1]+0.1, tz=e[2]+k*0.15;
-          dd = sdSeg(px,py,pz, tx,ty,tz, tx+sway, Math.max(0.75,ty-1.85), tz+sway*0.5, 0.028);
+          const tx=e[0]+k*0.27, ty=e[1]+0.1, tz=e[2]+k*0.12;
+          dd = sdSeg(px,py,pz, tx,ty,tz, tx+sway, Math.max(0.55,ty-2.1), tz+sway*0.5, 0.028);
           if(dd<d){d=dd;_m=M_LEAF;}
         }
       }
@@ -291,13 +291,13 @@ function shade(mat, lum, px,py,pz, t, dist, nf){
   const fog = sstep(11, 20, dist);
   let r,g,b;
   switch(mat){
-    case M_WOOD:  r=mix(74,150,lum);  g=mix(54,112,lum);  b=mix(34,70,lum); break;
-    case M_LEAF:  r=mix(52,148,lum);  g=mix(74,164,lum);  b=mix(44,104,lum); break;
-    case M_REED:  r=mix(44,120,lum);  g=mix(64,138,lum);  b=mix(38,84,lum); break;
-    case M_HARP:  r=mix(120,255,lum); g=mix(84,214,lum);  b=mix(20,110,lum); break;
-    case M_BANK:  r=mix(66,158,lum);  g=mix(56,132,lum);  b=mix(38,92,lum); break;
-    case M_STONE: r=mix(52,128,lum);  g=mix(54,124,lum);  b=mix(76,150,lum); break;
-    case M_CLOTH: r=mix(40,102,lum);  g=mix(36,88,lum);  b=mix(52,116,lum); break;
+    case M_WOOD:  r=mix(88,172,lum);  g=mix(58,120,lum);  b=mix(32,64,lum); break;
+    case M_LEAF:  r=mix(30,98,lum);   g=mix(82,190,lum);  b=mix(26,86,lum); break;
+    case M_REED:  r=mix(40,130,lum);  g=mix(82,164,lum);  b=mix(34,82,lum); break;
+    case M_HARP:  r=mix(140,255,lum); g=mix(96,222,lum);  b=mix(24,118,lum); break;
+    case M_BANK:  r=mix(86,182,lum);  g=mix(64,140,lum);  b=mix(36,86,lum); break;
+    case M_STONE: r=mix(58,140,lum);  g=mix(58,132,lum);  b=mix(78,152,lum); break;
+    case M_CLOTH: r=mix(46,120,lum);  g=mix(40,98,lum);  b=mix(74,156,lum); break;
     case M_WATER: {
       /* reflections: Babylon and the palm from the far shore, the willow from this one */
       const wob = Math.sin(pz*3.1 + t*0.9)*0.09;
@@ -312,10 +312,10 @@ function shade(mat, lum, px,py,pz, t, dist, nf){
       const glint = Math.sin(px*3.1 + t*1.7 + Math.sin(pz*4.3 - t*1.15)*2.2);
       const moonCol = Math.exp(-((px+1.2)*(px+1.2))/1.3) * nf;
       if(glint > 0.94 - moonCol*0.13){
-        return moonCol > 0.35 && glint <= 0.94 ? ['*', 'rgb(198,214,226)'] : ['*', 'rgb(214,238,246)'];
+        return moonCol > 0.35 && glint <= 0.94 ? ['*', 'rgb(210,215,221)'] : ['*', 'rgb(198,240,250)'];
       }
       lum = clamp(lum*0.7 + (glint*0.5+0.5)*0.20, 0, 1);
-      r=mix(24,84,lum); g=mix(44,116,lum); b=mix(66,148,lum);
+      r=mix(16,66,lum); g=mix(52,130,lum); b=mix(94,182,lum);
       r=mix(r,16,refl*0.5); g=mix(g,24,refl*0.5); b=mix(b,28,refl*0.5);
       break;
     }
@@ -396,9 +396,9 @@ function renderFrame(t, nf){
         const dSun = Math.max(0, dx*SUN[0]+dy*SUN[1]+dz*SUN[2]);
         const sunAmt = Math.pow(dSun, 18) * (1 - nf*0.88);      // the sun goes down
         /* dusk → night: warm pale horizon under a deep blue zenith, both darkening */
-        const rC = mix(mix(74,20,nf), mix(15,3,nf), g)+sunAmt*150;
-        const gC = mix(mix(60,18,nf), mix(24,5,nf), g)+sunAmt*95;
-        const bC = mix(mix(64,32,nf), mix(44,12,nf), g)+sunAmt*34;
+        const rC = mix(mix(99,22,nf), mix(18,4,nf), g)+sunAmt*175;
+        const gC = mix(mix(64,22,nf), mix(32,7,nf), g)+sunAmt*112;
+        const bC = mix(mix(70,40,nf), mix(66,16,nf), g)+sunAmt*40;
         const hsh = Math.sin(x*12.9898 + y*78.233)*43758.5453;
         const star = hsh - Math.floor(hsh);
         ch = sunAmt > 0.5 ? '·' : (g > 0.35 && star > (0.996 - nf*0.020) ? '·' : (g < 0.30 && star > 0.90 ? '·' : ' '));
@@ -408,7 +408,7 @@ function renderFrame(t, nf){
         const cloudAmt = sstep(0.36, 0.84, cl) * sstep(0.03, 0.22, dy) * (1 - nf*0.55);
         if(cloudAmt > 0.30){
           ch = cloudAmt > 0.62 ? ':' : '·';
-          col = 'rgb('+((rC+(150-rC)*cloudAmt*0.65)|0)+','+((gC+(112-gC)*cloudAmt*0.65)|0)+','+((bC+(116-bC)*cloudAmt*0.65)|0)+')';
+          col = 'rgb('+((rC+(172-rC)*cloudAmt*0.65)|0)+','+((gC+(122-gC)*cloudAmt*0.65)|0)+','+((bC+(120-bC)*cloudAmt*0.65)|0)+')';
         }
         /* birds crossing at dusk */
         if(nf < 0.6){
@@ -425,8 +425,8 @@ function renderFrame(t, nf){
         const md = dx*(-0.19) + dy*0.25 + dz*(-0.95);
         const moonAmt = sstep(0.25, 0.9, nf);
         if(moonAmt > 0.02){
-          if(md > 0.99820){ ch='@'; col='rgb('+((210+40*moonAmt)|0)+','+((214+36*moonAmt)|0)+','+((198+30*moonAmt)|0)+')'; }
-          else if(md > 0.9945 && ch === ' '){ ch='·'; col='rgb(168,178,190)'; }
+          if(md > 0.99820){ ch='@'; col='rgb(240,242,245)'; }
+          else if(md > 0.9945 && ch === ' '){ ch='·'; col='rgb(188,194,202)'; }
         }
         if(ch === ' ' && lastCol) col = lastCol;
       }
