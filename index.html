@@ -73,7 +73,7 @@
   </div>
   <p class="src">Latin — the Vulgate · English — The Grail Psalms · Numbering shown both ways: Psalm 137 in the Hebrew and RSV count, Psalmus 136 in the Vulgate</p>
   <button id="pluck" type="button">Pluck the harp</button>
-  <p class="hint">Drag to orbit · Scroll to draw near · P to pluck · Night falls and lifts on its own round</p>
+  <p class="hint">Drag to orbit · Scroll to draw near · P to pluck · A whole day turns — dawn, noon, dusk, and dark</p>
 
 <script>
 "use strict";
@@ -352,9 +352,9 @@ let az = 0.55, el = 0.05, rad = 8.6;
 /* low sun, front-left: it rakes the side of the tree the viewer sees */
 const SUN = (()=>{ const l=Math.hypot(-0.55,0.42,0.55); return [-0.55/l, 0.42/l, 0.55/l]; })();
 
-function renderFrame(t, nf){
-  nf = nf || 0;
-  const LF = mix(1.0, 0.58, nf);               // the light itself fails as night falls
+function renderFrame(t, nf, day, gold){
+  nf = nf || 0; day = day || 0; gold = gold || 0;
+  const LF = mix(1.0, 0.58, nf) * (1 + day*0.13);   // the light fails at night, and lifts at noon
   const tx=0, ty=1.35, tz=0;
   const camX = tx + rad*Math.cos(el)*Math.sin(az);
   const camY = ty + rad*Math.sin(el);
@@ -389,7 +389,7 @@ function renderFrame(t, nf){
       if(hitD >= 0){
         let lum;
         if(mat === M_WATER){
-          lum = mix(0.44, 0.33, nf);
+          lum = mix(0.44, 0.33, nf) + day*0.05;
         } else if(hitD > 14){
           lum = 0.42 * LF;   // Babylon and the far shore: flat dusk shade, no normal taps
         } else {
@@ -410,11 +410,14 @@ function renderFrame(t, nf){
       } else {
         const g = clamp(dy*1.6+0.42, 0, 1);
         const dSun = Math.max(0, dx*SUN[0]+dy*SUN[1]+dz*SUN[2]);
-        const sunAmt = Math.pow(dSun, 18) * (1 - nf*0.88);      // the sun goes down
+        const sunAmt = Math.pow(dSun, 18) * (1 - nf*0.88) * (0.35 + gold*1.15 + day*0.2);
         /* dusk → night: warm pale horizon under a deep blue zenith, both darkening */
-        const rC = mix(mix(99,22,nf), mix(18,4,nf), g)+sunAmt*175;
-        const gC = mix(mix(64,22,nf), mix(32,7,nf), g)+sunAmt*112;
-        const bC = mix(mix(70,40,nf), mix(66,16,nf), g)+sunAmt*40;
+        const hR = mix(mix(99,150,day), 22, nf), zR = mix(mix(18,26,day), 4, nf);
+        const hG = mix(mix(64,163,day), 22, nf), zG = mix(mix(32,62,day), 7, nf);
+        const hB = mix(mix(70,178,day), 40, nf), zB = mix(mix(66,128,day), 16, nf);
+        const rC = mix(hR, zR, g)+sunAmt*175;
+        const gC = mix(hG, zG, g)+sunAmt*112;
+        const bC = mix(hB, zB, g)+sunAmt*40;
         const hsh = Math.sin(x*12.9898 + y*78.233)*43758.5453;
         const star = hsh - Math.floor(hsh);
         ch = sunAmt > 0.5 ? '·' : (g > 0.35 && star > (0.996 - nf*0.020) ? '·' : (g < 0.30 && star > 0.90 ? '·' : ' '));
@@ -424,7 +427,7 @@ function renderFrame(t, nf){
         const cloudAmt = sstep(0.36, 0.84, cl) * sstep(0.03, 0.22, dy) * (1 - nf*0.55);
         if(cloudAmt > 0.30){
           ch = cloudAmt > 0.62 ? ':' : '·';
-          col = 'rgb('+((rC+(172-rC)*cloudAmt*0.65)|0)+','+((gC+(122-gC)*cloudAmt*0.65)|0)+','+((bC+(120-bC)*cloudAmt*0.65)|0)+')';
+          col = 'rgb('+((rC+(mix(172,228,day)-rC)*cloudAmt*0.65)|0)+','+((gC+(mix(122,231,day)-gC)*cloudAmt*0.65)|0)+','+((bC+(mix(120,235,day)-bC)*cloudAmt*0.65)|0)+')';
         }
         /* birds crossing at dusk */
         if(nf < 0.6){
@@ -553,13 +556,32 @@ let nightCur = 0, answered = false;
   try{ start = localStorage.getItem('sf-mode') || 'both'; }catch(e){}
   setMode(['latin','both','english'].includes(start) ? start : 'both');
 })();
-/* night falls and lifts again on its own slow round */
-const CYCLE = 360;
-function nightAt(t){
-  const p = t % CYCLE;
-  if(p < 150) return sstep(0, 150, p);
-  if(p < 210) return 1;
-  return 1 - sstep(210, CYCLE, p);
+/* a whole day turns over the scene on its own slow round:
+   first light, sunrise, morning, noon, afternoon, the golden
+   hour, dusk, and full dark — eight minutes round.            */
+const CYCLE = 480;
+const KEYS = [
+  [0,   .85, 0,   .35],
+  [50,  0,   .45, .85],
+  [110, 0,   .8,  .25],
+  [200, 0,   1,   0],
+  [290, 0,   .8,  .3],
+  [350, 0,   .45, .9],
+  [400, .55, .1,  .5],
+  [440, 1,   0,   0],
+  [480, .85, 0,   .35]
+];
+function phaseAt(t){
+  const p = ((t % CYCLE) + CYCLE) % CYCLE;
+  for(let i=0;i<KEYS.length-1;i++){
+    const a = KEYS[i], b = KEYS[i+1];
+    if(p >= a[0] && p <= b[0]){
+      let u = (p - a[0]) / (b[0] - a[0]);
+      u = u*u*(3-2*u);
+      return [mix(a[1],b[1],u), mix(a[2],b[2],u), mix(a[3],b[3],u)];
+    }
+  }
+  return [0.85, 0, 0.35];
 }
 
 /* ---------- main loop ---------- */
@@ -568,7 +590,8 @@ function loop(now){
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now-last)/1000); last = now;
   swing = Math.max(0.12, swing - dt*0.10);
-  nightCur = nightAt(now/1000);
+  const ph = phaseAt(now/1000);
+  nightCur = ph[0];
   if(nightCur > 0.97 && !answered){           // in the full dark, the harp answers verse 4
     answered = true;
     swing = Math.max(swing, 0.85);
@@ -576,12 +599,12 @@ function loop(now){
   }
   if(nightCur < 0.4) answered = false;
   acc += dt;
-  if(acc > 0.05){ renderFrame(now/1000, nightCur); acc = 0; }
+  if(acc > 0.05){ renderFrame(now/1000, ph[0], ph[1], ph[2]); acc = 0; }
 }
 if(typeof window !== 'undefined' && typeof requestAnimationFrame !== 'undefined'){
   requestAnimationFrame(loop);
 }
-if(typeof globalThis !== 'undefined'){ globalThis.__renderFrame = (t,nf)=>renderFrame(t, nf||0); }
+if(typeof globalThis !== 'undefined'){ globalThis.__renderFrame = (t,nf,day,gold)=>renderFrame(t, nf||0, day||0, gold||0); globalThis.__phaseAt = phaseAt; }
 </script>
 </body>
 </html>
