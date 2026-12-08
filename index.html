@@ -36,6 +36,7 @@
     text-transform:uppercase;cursor:pointer}
   .tgl button:hover{border-color:#d9a441;color:#ffd97a}
   .tgl button.on{border-color:#d9a441;color:#ffd97a;background:rgba(217,164,65,.10)}
+  .tgl.phases{margin:14px 0 0}
   #verse .initial{float:left;width:62px;height:69px;margin:3px 11px 0 0;
     display:flex;align-items:center;justify-content:center;
     background:
@@ -62,6 +63,13 @@
   <h1>SUPER FLUMINA BABYLONIS</h1>
   <p class="sub">Psalm 137 · Psalmus 136 · By the rivers of Babylon · an ASCII machine</p>
   <div id="frame"><pre id="s">loading…</pre></div>
+  <div class="tgl phases" role="group" aria-label="Time of day">
+    <button type="button" data-p="dawn">Dawn</button>
+    <button type="button" data-p="day">Day</button>
+    <button type="button" data-p="dusk">Dusk</button>
+    <button type="button" data-p="night">Night</button>
+    <button type="button" data-p="auto">Auto</button>
+  </div>
   <div id="verse">
     <div class="rubric">Psalm 137 · Psalmus 136</div>
     <div class="tgl" role="group" aria-label="Psalm language">
@@ -584,13 +592,29 @@ function phaseAt(t){
   return [0.85, 0, 0.35];
 }
 
+/* holding a light: a button parks the day at one keyframe while
+   the water, clouds and sway keep their own moving clock.      */
+const PHASE_T = {dawn:45, day:200, dusk:380, night:442};
+let phaseHold = null;
+function setPhase(name){
+  phaseHold = (name in PHASE_T) ? PHASE_T[name] : null;
+  document.querySelectorAll('.phases button').forEach(b =>
+    b.classList.toggle('on', b.dataset.p === name));
+  try{ localStorage.setItem('sf-phase', name); }catch(e){}
+}
+document.querySelectorAll('.phases button').forEach(b =>
+  b.addEventListener('click', ()=> setPhase(b.dataset.p)));
+let phaseStart = 'auto';
+try{ phaseStart = localStorage.getItem('sf-phase') || 'auto'; }catch(e){}
+setPhase(['dawn','day','dusk','night','auto'].includes(phaseStart) ? phaseStart : 'auto');
+
 /* ---------- main loop ---------- */
 let last = (typeof performance!=='undefined'? performance.now() : 0), acc = 0;
 function loop(now){
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now-last)/1000); last = now;
   swing = Math.max(0.12, swing - dt*0.10);
-  const ph = phaseAt(now/1000);
+  const ph = phaseAt(phaseHold !== null ? phaseHold : now/1000);
   nightCur = ph[0];
   if(nightCur > 0.97 && !answered){           // in the full dark, the harp answers verse 4
     answered = true;
