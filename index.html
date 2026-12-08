@@ -14,10 +14,51 @@
   #frame{border:1px solid #33455e;border-radius:6px;padding:10px 6px;background:#0a101c;box-shadow:0 12px 44px rgba(0,0,0,.55);max-width:100%;overflow:hidden}
   pre#s{margin:0;font-family:'Courier New',ui-monospace,Menlo,monospace;font-size:clamp(5px,1.32vw,11.5px);line-height:1.04;letter-spacing:0;white-space:pre;color:#9db08a;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
   pre#s:active{cursor:grabbing}
-  #verse{max-width:760px;text-align:center;margin:20px auto 0;padding:0 14px;transition:opacity .8s}
-  #verse .lat{font-style:italic;font-size:clamp(16px,2.6vw,21px);color:#e6d9b8;line-height:1.45}
-  #verse .eng{font-size:clamp(13px,2vw,15px);color:#8d99ae;margin-top:6px;line-height:1.5}
-  #verse .ref{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#5f7089;margin-top:8px}
+  /* — the verse panel: a leaf of vellum, read by lamplight — */
+  #verse{position:relative;max-width:760px;margin:26px auto 0;padding:30px 40px 26px;cursor:pointer;
+    color:#2e2418;text-align:left;overflow:hidden;transition:opacity .8s;
+    background:
+      radial-gradient(circle at 14px 14px, #b98a2f 3px, rgba(185,138,47,0) 4.5px),
+      radial-gradient(circle at calc(100% - 14px) 14px, #b98a2f 3px, rgba(185,138,47,0) 4.5px),
+      radial-gradient(circle at 14px calc(100% - 14px), #b98a2f 3px, rgba(185,138,47,0) 4.5px),
+      radial-gradient(circle at calc(100% - 14px) calc(100% - 14px), #b98a2f 3px, rgba(185,138,47,0) 4.5px),
+      radial-gradient(120% 90% at 20% 0%, rgba(255,252,238,.85), rgba(255,252,238,0) 55%),
+      radial-gradient(90% 70% at 85% 100%, rgba(146,110,52,.20), rgba(146,110,52,0) 60%),
+      radial-gradient(60% 45% at 70% 20%, rgba(146,110,52,.12), rgba(146,110,52,0) 70%),
+      linear-gradient(160deg, #f6ecd4, #efe0bd 55%, #e9d7ae);
+    background-repeat:no-repeat;
+    border:1px solid #a4834f;
+    outline:3px double rgba(122,90,36,.55);outline-offset:-9px;
+    box-shadow:inset 0 0 42px rgba(110,78,30,.28), inset 0 0 6px rgba(110,78,30,.35), 0 14px 34px rgba(0,0,0,.45)}
+  #verse .lamp{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(75% 90% at 50% 30%, rgba(255,196,92,.55), rgba(255,166,66,.18) 55%, rgba(255,166,66,0) 78%);
+    animation:breathe 7s ease-in-out infinite alternate}
+  @keyframes breathe{
+    from{opacity:calc(.10 + var(--lamp,0)*.38)}
+    to  {opacity:calc(.22 + var(--lamp,0)*.55)}}
+  #verse .rubric{position:relative;font-size:12.5px;letter-spacing:.22em;text-transform:uppercase;
+    font-variant:small-caps;color:#9e2b25;text-align:center;margin-bottom:15px}
+  #verse .latwrap{position:relative}
+  #verse .initial{float:left;width:76px;height:76px;margin:5px 13px 5px 0;
+    display:flex;align-items:center;justify-content:center;
+    background:
+      radial-gradient(circle, rgba(255,255,255,.85) 1px, rgba(255,255,255,0) 1.7px) 0 0/11px 11px,
+      radial-gradient(circle, rgba(255,255,255,.45) 1px, rgba(255,255,255,0) 1.7px) 5px 6px/11px 11px,
+      linear-gradient(150deg, #274b9f, #16295c 72%);
+    border:2px solid #c9a227;
+    box-shadow:inset 0 0 0 2px #101f45, inset 0 0 14px rgba(0,0,0,.45)}
+  #verse .glyph{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;
+    font-size:50px;line-height:1;
+    background:linear-gradient(110deg,#8a6414 0%,#e9c766 38%,#fff3b0 50%,#e9c766 62%,#8a6414 100%);
+    background-size:220% 100%;-webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;color:transparent;
+    animation:sheen 6.5s linear infinite}
+  @keyframes sheen{from{background-position:120% 0}to{background-position:-120% 0}}
+  #verse .lat{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;
+    font-size:21px;line-height:1.55;color:#2e2418;text-align:justify;margin:0}
+  #verse .eng{position:relative;clear:both;margin:15px 0 0;padding-top:11px;
+    border-top:1px solid rgba(122,90,36,.40);
+    font-size:15.5px;font-style:italic;line-height:1.55;color:#5a4632;text-align:left}
   .src{max-width:760px;text-align:center;font-size:12px;color:#5f7089;margin:10px auto 0;padding:0 14px;line-height:1.5}
   .hint{margin-top:18px;font-size:12px;letter-spacing:.14em;color:#5f7089;text-transform:uppercase;text-align:center}
   button#pluck{margin-top:14px;background:none;border:1px solid #44597a;color:#cdbf9f;border-radius:999px;
@@ -30,9 +71,13 @@
   <p class="sub">Psalm 137 · Psalmus 136 · By the rivers of Babylon · an ASCII machine</p>
   <div id="frame"><pre id="s">loading…</pre></div>
   <div id="verse">
-    <div class="lat" id="vlat"></div>
-    <div class="eng" id="veng"></div>
-    <div class="ref" id="vref"></div>
+    <div class="lamp"></div>
+    <div class="rubric" id="vref"></div>
+    <div class="latwrap">
+      <span class="initial"><span class="glyph" id="vinitial">S</span></span>
+      <p class="lat" id="vlat"></p>
+    </div>
+    <p class="eng" id="veng"></p>
   </div>
   <p class="src">Latin — the Vulgate · English — The Grail Psalms · Numbering shown both ways: Psalm 137 in the Hebrew and RSV count, Psalmus 136 in the Vulgate</p>
   <button id="pluck" type="button">Pluck the harp</button>
@@ -351,7 +396,7 @@ function pluckAnswer(){
 document.getElementById('pluck').addEventListener('click', pluck);
 window.addEventListener('keydown', e=>{ if(e.key==='p'||e.key==='P') pluck(); });
 
-/* ---------- the psalm, verse by verse (Vulgate · Douay-Rheims) ---------- */
+/* ---------- the psalm, verse by verse (Vulgate · Grail Psalms) ---------- */
 const VERSES = [
   ["Super flumina Babylonis, illic sedimus et flevimus, cum recordaremur Sion.",
    "By the rivers of Babylon there we sat and wept, remembering Zion;", "Psalm 137 : 1 · Psalmus 136 : 1"],
@@ -373,7 +418,10 @@ function showVerse(){
   nightTarget = vi/(VERSES.length-1);          // dusk at verse 1, full night by verse 6
   vEl.style.opacity = 0;
   setTimeout(()=>{
-    document.getElementById('vlat').textContent = VERSES[vi][0];
+    const lat = VERSES[vi][0];
+    document.getElementById('vinitial').textContent = lat.charAt(0);   // the illuminated initial
+    document.getElementById('vlat').textContent = lat.slice(1);
+    document.getElementById('veng').textContent = VERSES[vi][1];
     document.getElementById('veng').textContent = VERSES[vi][1];
     document.getElementById('vref').textContent = VERSES[vi][2];
     vEl.style.opacity = 1;
@@ -395,7 +443,7 @@ function loop(now){
   swing = Math.max(0.12, swing - dt*0.10);
   nightCur += (nightTarget-nightCur)*Math.min(1, dt*0.22);
   acc += dt;
-  if(acc > 0.05){ renderFrame(now/1000, nightCur); acc = 0; }
+  if(acc > 0.05){ renderFrame(now/1000, nightCur); vEl.style.setProperty('--lamp', nightCur.toFixed(3)); acc = 0; }
 }
 if(typeof window !== 'undefined' && typeof requestAnimationFrame !== 'undefined'){
   requestAnimationFrame(loop);
