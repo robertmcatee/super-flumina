@@ -23,8 +23,20 @@
     color:#e8dcbc;margin:0}
   #verse .v:first-child{min-height:84px}
   #verse .vnum{color:#cf5a41;margin-right:.45em;font-size:.85em}
-  #verse .gloss{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:14.5px;
-    line-height:1.55;color:#8d99ae;margin:3px 0 16px 30px}
+  #verse .eng p{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:16.5px;
+    line-height:1.62;color:#a7b2c4;margin:0 0 10px}
+  #verse .eng .vnum{color:#c9a227;font-style:normal;margin-right:.45em;font-size:.85em}
+  #verse .initial.sm{width:56px;height:56px;margin:4px 11px 4px 0}
+  #verse .initial.sm .glyph{font-size:38px}
+  #verse.mode-both{max-width:1060px}
+  #psalm.both{display:grid;grid-template-columns:1fr 1fr;gap:6px 46px;align-items:start}
+  @media (max-width:760px){#psalm.both{grid-template-columns:1fr;gap:28px 0}}
+  .tgl{display:flex;gap:8px;justify-content:center;margin:-4px 0 22px}
+  .tgl button{background:none;border:1px solid #44597a;color:#cdbf9f;border-radius:999px;
+    padding:6px 18px;font-family:inherit;letter-spacing:.16em;font-size:11.5px;
+    text-transform:uppercase;cursor:pointer}
+  .tgl button:hover{border-color:#d9a441;color:#ffd97a}
+  .tgl button.on{border-color:#d9a441;color:#ffd97a;background:rgba(217,164,65,.10)}
   #verse .initial{float:left;width:76px;height:76px;margin:5px 13px 5px 0;
     display:flex;align-items:center;justify-content:center;
     background:
@@ -53,6 +65,11 @@
   <div id="frame"><pre id="s">loading…</pre></div>
   <div id="verse">
     <div class="rubric">Psalm 137 · Psalmus 136</div>
+    <div class="tgl" role="group" aria-label="Psalm language">
+      <button type="button" data-m="latin">Latin</button>
+      <button type="button" data-m="both">Both</button>
+      <button type="button" data-m="english">English</button>
+    </div>
     <div id="psalm"></div>
   </div>
   <p class="src">Latin — the Vulgate · English — The Grail Psalms · Numbering shown both ways: Psalm 137 in the Hebrew and RSV count, Psalmus 136 in the Vulgate</p>
@@ -502,19 +519,40 @@ const VERSES = [
    "O let my tongue cleave to my mouth if I remember you not; if I prize not Jerusalem above all my joys!", "Psalm 137 : 6 · Psalmus 136 : 6"]
 ];
 /* the psalm stands whole beneath the scene, as on a manuscript leaf:
-   the picture above, the text below — rubric, initial, gloss.      */
+   the picture above, the text below. The Latin and the English stand
+   together as two whole texts, and a toggle chooses between them.  */
 let nightCur = 0, answered = false;
 (function buildPsalm(){
-  let h = '';
+  let lat = '', eng = '';
   VERSES.forEach((v,i)=>{
     if(i === 0){
-      h += '<p class="v"><span class="initial"><span class="glyph">' + v[0].charAt(0) + '</span></span>' + v[0].slice(1) + '</p>';
+      lat += '<p class="v"><span class="initial"><span class="glyph">' + v[0].charAt(0) + '</span></span>' + v[0].slice(1) + '</p>';
+      eng += '<p><span class="initial sm"><span class="glyph">' + v[1].charAt(0) + '</span></span>' + v[1].slice(1) + '</p>';
     } else {
-      h += '<p class="v"><span class="vnum">' + (i+1) + '.</span>' + v[0] + '</p>';
+      lat += '<p class="v"><span class="vnum">' + (i+1) + '.</span>' + v[0] + '</p>';
+      eng += '<p><span class="vnum">' + (i+1) + '.</span>' + v[1] + '</p>';
     }
-    h += '<p class="gloss">' + v[1] + '</p>';
   });
-  document.getElementById('psalm').innerHTML = h;
+  document.getElementById('psalm').innerHTML =
+    '<div id="latBlock">' + lat + '</div><div id="engBlock" class="eng">' + eng + '</div>';
+  const verseEl = document.getElementById('verse');
+  const psalmEl = document.getElementById('psalm');
+  const latEl = document.getElementById('latBlock');
+  const engEl = document.getElementById('engBlock');
+  function setMode(m){
+    verseEl.className = 'mode-' + m;
+    psalmEl.className = (m === 'both') ? 'both' : '';
+    latEl.style.display = (m === 'english') ? 'none' : '';
+    engEl.style.display = (m === 'latin') ? 'none' : '';
+    document.querySelectorAll('.tgl button').forEach(b =>
+      b.classList.toggle('on', b.dataset.m === m));
+    try{ localStorage.setItem('sf-mode', m); }catch(e){}
+  }
+  document.querySelectorAll('.tgl button').forEach(b =>
+    b.addEventListener('click', ()=> setMode(b.dataset.m)));
+  let start = 'both';
+  try{ start = localStorage.getItem('sf-mode') || 'both'; }catch(e){}
+  setMode(['latin','both','english'].includes(start) ? start : 'both');
 })();
 /* night falls and lifts again on its own slow round */
 const CYCLE = 360;
