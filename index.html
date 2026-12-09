@@ -37,6 +37,7 @@
     line-height:1.62;color:#2e2418}
   #psalm.both{display:grid;grid-template-columns:1fr 1fr;gap:6px 46px;align-items:start}
   @media (max-width:760px){#psalm.both{grid-template-columns:1fr;gap:28px 0}}
+  @media (max-width:760px){body pre#s i{font-weight:bold}}
   .tgl{display:flex;gap:8px;justify-content:center;margin:-4px 0 22px}
   .tgl button{background:transparent;border:1px solid #b09b6a;color:#2e2418;border-radius:999px;
     padding:6px 18px;font-family:'EB Garamond',Georgia,serif;font-variant:small-caps;letter-spacing:.16em;font-size:13.5px;
@@ -418,12 +419,18 @@ const MATS = {
 const CLS_MOON=66, CLS_HALO=67, CLS_BIRD=68, CLS_GLINT=69, CLS_GLITTER=70, CLS_SUN=71;
 (function buildPalette(){
   let css = 'pre#s i{font-style:normal;font-weight:normal}';
+  const DEEPEN = {2:1, 4:1, 5:1, 7:1, 8:1};   /* leaf, bank, water, reed, cloth — the blue/green family */
+  const DEEPF = [1, 0.93, 0.94, 0.96, 0.98, 1];
   for (const m in MATS){
     const a = MATS[m][0], b = MATS[m][1];
     for (let s=0;s<NSH;s++){
       const t = Math.pow(s/(NSH-1), 0.85);
-      const c0 = Math.round(a[0]+(b[0]-a[0])*t), c1 = Math.round(a[1]+(b[1]-a[1])*t), c2 = Math.round(a[2]+(b[2]-a[2])*t);
-      css += '.c'+(m*NSH+s)+'{color:rgb('+c0+','+c1+','+c2+')}';
+      let c0 = a[0]+(b[0]-a[0])*t, c1 = a[1]+(b[1]-a[1])*t, c2 = a[2]+(b[2]-a[2])*t;
+      if (DEEPEN[m]){
+        const L = 0.299*c0 + 0.587*c1 + 0.114*c2, SAT = 1.35, f = DEEPF[s];
+        c0 = clamp((L+(c0-L)*SAT)*f, 0, 255); c1 = clamp((L+(c1-L)*SAT)*f, 0, 255); c2 = clamp((L+(c2-L)*SAT)*f, 0, 255);
+      }
+      css += '.c'+(m*NSH+s)+'{color:rgb('+Math.round(c0)+','+Math.round(c1)+','+Math.round(c2)+')}';
     }
   }
   css += '.c'+CLS_MOON+'{color:rgb(198,203,210)}';
@@ -517,7 +524,7 @@ function shade(mat, lum, px,py,pz, t, dist, nf, day, sp){
   /* the day lift, folded into lum: noon climbs the ladders, night
      (day=0) is untouched */
   lum = clamp(lum * (1 + day*0.38), 0, 1);
-  lum = clamp((lum-0.40)*1.15+0.40, 0, 1);   // widen the ladder: steps sit further apart, forms read at small sizes
+  lum = clamp((lum-0.40)*1.22+0.40, 0, 1);   // widen the ladder: steps sit further apart, forms read at small sizes
   const step = clamp(Math.floor(lum*NSH), 0, NSH-1);
   return [glyphFor(effMat, lum, px,py,pz, sp), effMat*NSH + step];
 }
