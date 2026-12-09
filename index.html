@@ -62,6 +62,7 @@
     padding:7px 20px;font-family:'EB Garamond',Georgia,serif;font-variant:small-caps;letter-spacing:.18em;font-size:14px;cursor:pointer}
   button#pluck:hover{border-color:#9e2b25;color:#9e2b25}
 </style>
+<style id="pal"></style>
 </head>
 <body>
   <h1>SUPER FLUMINA BABYLONIS</h1>
@@ -95,7 +96,7 @@
    single <pre>, in the manner of pelican.ride. Scalar math in the
    hot loop, cluster early-outs, normals only where they pay.       */
 
-const W = 108, H = 44;
+let W = 196, H = 80;   /* refitted by layout() to the frame, pelican-fashion */
 const pre = document.getElementById('s');
 
 const clamp=(x,a,b)=>x<a?a:(x>b?b:x);
@@ -159,9 +160,53 @@ const BABYLON = [
 
 let swing = 0.55;
 
-/* one harp: hook at (hx,hy,hz), scale s, phase ph */
-function sdHarp(px,py,pz, hx,hy,hz, s, t, ph){
-  const a = Math.sin(t*0.9+ph)*0.07 + swing*Math.sin(t*2.2+ph)*0.35;
+/* per-frame trig cache: the sway of every curtain strand, both harp
+   swing angles and the reed sway depend only on (t, swing), yet the
+   old code re-sinned them inside every mapD call — thousands of
+   times per frame for identical values. Same numbers, computed once. */
+let _fcKey = null;
+const _sway = new Float32Array(25), _harpA = new Float32Array(2), _reedS = new Float32Array(7);
+function frameCache(t){
+  const key = t*8192 + swing;
+  if (key === _fcKey) return;
+  _fcKey = key;
+  for (let i=0;i<5;i++) for (let k=-2;k<=2;k++)
+    _sway[i*5+(k+2)] = Math.sin(t*0.8 + i*1.7 + k)*0.09;
+  _harpA[0] = Math.sin(t*0.9)*0.07 + swing*Math.sin(t*2.2)*0.35;
+  _harpA[1] = Math.sin(t*0.9+2.1)*0.07 + swing*Math.sin(t*2.2+2.1)*0.35;
+  for (let i=0;i<7;i++) _reedS[i] = Math.sin(t*0.7+i)*0.05;
+}
+
+/* bounding spheres for bound-skip tests inside mapD: a primitive is
+   only evaluated when its sphere says it could still beat the best
+   distance so far — the returned distances are unchanged. */
+const LIMB_SEG = [];
+for (let li=0; li<LIMBS.length; li++){
+  const L = LIMBS[li];
+  for (let i=0;i<3;i++){
+    const o=i*3;
+    const ax=L[o], ay=L[o+1], az=L[o+2], bx=L[o+3], by=L[o+4], bz=L[o+5];
+    const hl = Math.sqrt((bx-ax)*(bx-ax)+(by-ay)*(by-ay)+(bz-az)*(bz-az))/2;
+    LIMB_SEG.push([(ax+bx)/2, (ay+by)/2, (az+bz)/2, hl + (0.13-i*0.04) + 0.02]);
+  }
+}
+const STR_C = [];
+for (let i=0;i<ENDS.length;i++){
+  const e = ENDS[i];
+  for (let k=-2;k<=2;k++){
+    const tx=e[0]+k*0.27, ty=e[1]+0.1, tz=e[2]+k*0.12;
+    const endY = Math.max(0.55, ty-2.1);
+    STR_C.push([tx, (ty+endY)/2, tz, (ty-endY)/2 + 0.16]);
+  }
+}
+const BLOBS_R = BLOBS.map(B=>{
+  const rmin = Math.min(B[3],B[4],B[5]), rmax = Math.max(B[3],B[4],B[5]);
+  return (rmin/rmax)*0.97;
+});
+const BAB_R = BABYLON.map(B=> Math.sqrt(B[3]*B[3]+B[4]*B[4]+B[5]*B[5]));
+
+/* one harp: hook at (hx,hy,hz), scale s, swing angle a (cached) */
+function sdHarp(px,py,pz, hx,hy,hz, s, a){
   const ca=Math.cos(a), sa=Math.sin(a);
   let x=px-hx, y=py-hy, z=pz-hz;
   const rx = ca*x - sa*y, ry = sa*x + ca*y;
@@ -195,6 +240,7 @@ function sdFigure(px,py,pz, x,z, s, lean, hd){
 
 let _m = 0;
 function mapD(px,py,pz, t){
+  frameCache(t);
   let d = 1e9; _m = 0;
   /* ground heightfield */
   let gh = mix(-0.16, 0.0, sstep(-0.95,-0.35,pz));
@@ -215,6 +261,9 @@ function mapD(px,py,pz, t){
       for(let li=0; li<LIMBS.length; li++){
         const L = LIMBS[li];
         for(let i=0;i<3;i++){
+          const S = LIMB_SEG[li*3+i];
+          const sx=px-S[0], sy=py-S[1], sz=pz-S[2];
+          if (Math.sqrt(sx*sx+sy*sy+sz*sz) - S[3] > d + 1e-9) continue;
           const o=i*3;
           dd = sdSeg(px,py,pz, L[o],L[o+1],L[o+2], L[o+3],L[o+4],L[o+5], 0.13-i*0.04);
           if(dd<d){d=dd;_m=M_WOOD;}
@@ -222,6 +271,10 @@ function mapD(px,py,pz, t){
       }
       for(let bi=0; bi<BLOBS.length; bi++){
         const B = BLOBS[bi];
+        const sx=px-B[0], sy=py-B[1], sz=pz-B[2];
+        /* sdEll's return is >= centreDist*(rmin/rmax); the noise can
+           shave at most 0.13 more — skip only beyond both margins */
+        if (Math.sqrt(sx*sx+sy*sy+sz*sz)*BLOBS_R[bi] - 0.13 > d + 1e-9) continue;
         dd = sdEll(px,py,pz, B[0],B[1],B[2], B[3],B[4],B[5]);
         if(dd < 0.30) dd += noise3(px,py,pz)*0.13*(1-dd/0.30);
         if(dd<d){d=dd;_m=M_LEAF;}
@@ -229,14 +282,25 @@ function mapD(px,py,pz, t){
       for(let i=0;i<ENDS.length;i++){
         const e = ENDS[i];
         for(let k=-2;k<=2;k++){
-          const sway = Math.sin(t*0.8 + i*1.7 + k)*0.09;
+          const S = STR_C[i*5+(k+2)];
+          const sx=px-S[0], sy=py-S[1], sz=pz-S[2];
+          if (Math.sqrt(sx*sx+sy*sy+sz*sz) - S[3] > d + 1e-9) continue;
+          const sway = _sway[i*5+(k+2)];
           const tx=e[0]+k*0.27, ty=e[1]+0.1, tz=e[2]+k*0.12;
           dd = sdSeg(px,py,pz, tx,ty,tz, tx+sway, Math.max(0.55,ty-2.1), tz+sway*0.5, 0.028);
           if(dd<d){d=dd;_m=M_LEAF;}
         }
       }
-      dd = sdHarp(px,py,pz, 2.45,2.62,0.55, 1.0, t, 0.0); if(dd<d){d=dd;_m=M_HARP;}
-      dd = sdHarp(px,py,pz, -2.15,2.85,0.75, 0.78, t, 2.1); if(dd<d){d=dd;_m=M_HARP;}
+      {
+        const sx=px-2.45, sy=py-2.62, sz=pz-0.55;
+        if (Math.sqrt(sx*sx+sy*sy+sz*sz) - 1.20 <= d + 1e-9){
+          dd = sdHarp(px,py,pz, 2.45,2.62,0.55, 1.0, _harpA[0]); if(dd<d){d=dd;_m=M_HARP;}
+        }
+        const ux=px+2.15, uy=py-2.85, uz=pz-0.75;
+        if (Math.sqrt(ux*ux+uy*uy+uz*uz) - 1.20*0.78 <= d + 1e-9){
+          dd = sdHarp(px,py,pz, -2.15,2.85,0.75, 0.78, _harpA[1]); if(dd<d){d=dd;_m=M_HARP;}
+        }
+      }
     }
   }
 
@@ -245,11 +309,22 @@ function mapD(px,py,pz, t){
     for(let i=0;i<7;i++){
       const x = -3.4 + i*1.13 + Math.sin(i*7.3)*0.2;
       const h = 0.65 + (Math.sin(i*3.7)*0.5+0.5)*0.5;
-      dd = sdSeg(px,py,pz, x,0,-0.62, x+Math.sin(t*0.7+i)*0.05, h, -0.66, 0.022);
-      if(dd<d){d=dd;_m=M_REED;}
+      const sx=px-x, sy=py-h*0.5, sz=pz+0.64;
+      if (Math.sqrt(sx*sx+sy*sy+sz*sz) - (h*0.5+0.05) <= d + 1e-9){
+        dd = sdSeg(px,py,pz, x,0,-0.62, x+_reedS[i], h, -0.66, 0.022);
+        if(dd<d){d=dd;_m=M_REED;}
+      }
     }
-    dd = sdEll(px,py,pz, 1.9,0.02,1.4, 0.42,0.20,0.34); if(dd<d){d=dd;_m=M_STONE;}
-    dd = sdEll(px,py,pz, -2.3,0.02,1.1, 0.30,0.15,0.26); if(dd<d){d=dd;_m=M_STONE;}
+    {
+      const sx=px-1.9, sy=py-0.02, sz=pz-1.4;
+      if (Math.sqrt(sx*sx+sy*sy+sz*sz)*0.45 <= d + 1e-9){
+        dd = sdEll(px,py,pz, 1.9,0.02,1.4, 0.42,0.20,0.34); if(dd<d){d=dd;_m=M_STONE;}
+      }
+      const ux=px+2.3, uy=py-0.02, uz=pz-1.1;
+      if (Math.sqrt(ux*ux+uy*uy+uz*uz)*0.45 <= d + 1e-9){
+        dd = sdEll(px,py,pz, -2.3,0.02,1.1, 0.30,0.15,0.26); if(dd<d){d=dd;_m=M_STONE;}
+      }
+    }
   }
 
   /* the exiles on the bank, and what they set down */
@@ -270,6 +345,8 @@ function mapD(px,py,pz, t){
       if(Math.abs(gx - pathX(gz)) < 0.5) continue;
       if(Math.abs(gx-1.1) < 1.3 && gz > 1.9 && gz < 4.1) continue;
       const gh2 = 0.20 + (Math.sin(i*5.3)*0.5+0.5)*0.10;
+      const sx=px-gx, sy=py-gh2*0.5, sz=pz-gz;
+      if (Math.sqrt(sx*sx+sy*sy+sz*sz) - 0.22 > d + 1e-9) continue;
       dd = sdSeg(px,py,pz, gx,0,gz, gx-0.05,gh2,gz+0.02, 0.016); if(dd<d){d=dd;_m=M_LEAF;}
       dd = sdSeg(px,py,pz, gx,0,gz, gx+0.06,gh2*0.85,gz-0.02, 0.016); if(dd<d){d=dd;_m=M_LEAF;}
     }
@@ -282,6 +359,8 @@ function mapD(px,py,pz, t){
     if(bound < d){
       for(let i=0;i<BABYLON.length;i++){
         const B = BABYLON[i];
+        const sx=px-B[0], sy=py-B[1], sz=pz-B[2];
+        if (Math.sqrt(sx*sx+sy*sy+sz*sz) - BAB_R[i] > d + 1e-9) continue;
         dd = sdBox(px,py,pz, B[0],B[1],B[2], B[3],B[4],B[5]);
         if(dd<d){d=dd;_m=M_STONE;}
       }
@@ -296,81 +375,193 @@ function mapD(px,py,pz, t){
       dd = sdSeg(px,py,pz, 5.6,0,-9.9, 5.45,1.1,-9.9, 0.11); if(dd<d){d=dd;_m=M_WOOD;}
       dd = sdSeg(px,py,pz, 5.45,1.1,-9.9, 5.2,2.2,-9.9, 0.095); if(dd<d){d=dd;_m=M_WOOD;}
       dd = sdSeg(px,py,pz, 5.2,2.2,-9.9, 4.95,3.2,-9.9, 0.08); if(dd<d){d=dd;_m=M_WOOD;}
-      for(let k=0;k<7;k++){
-        const an = k/7*Math.PI*2 + 0.4;
-        const fx2 = Math.cos(an), fz2 = Math.sin(an)*0.45;
-        dd = sdSeg(px,py,pz, 4.95,3.2,-9.9, 4.95+fx2*0.85,3.55,-9.9+fz2*0.85, 0.035); if(dd<d){d=dd;_m=M_LEAF;}
-        dd = sdSeg(px,py,pz, 4.95+fx2*0.85,3.55,-9.9+fz2*0.85, 4.95+fx2*1.7,2.75,-9.9+fz2*1.7, 0.024); if(dd<d){d=dd;_m=M_LEAF;}
+      const cx=px-4.95, cy=py-3.2, cz=pz+9.9;
+      if (Math.sqrt(cx*cx+cy*cy+cz*cz) - 1.95 <= d + 1e-9){
+        for(let k=0;k<7;k++){
+          const an = k/7*Math.PI*2 + 0.4;
+          const fx2 = Math.cos(an), fz2 = Math.sin(an)*0.45;
+          dd = sdSeg(px,py,pz, 4.95,3.2,-9.9, 4.95+fx2*0.85,3.55,-9.9+fz2*0.85, 0.035); if(dd<d){d=dd;_m=M_LEAF;}
+          dd = sdSeg(px,py,pz, 4.95+fx2*0.85,3.55,-9.9+fz2*0.85, 4.95+fx2*1.7,2.75,-9.9+fz2*1.7, 0.024); if(dd<d){d=dd;_m=M_LEAF;}
+        }
       }
     }
   }
   return d;
 }
 
-/* ---------- palette ---------- */
-const RAMP = " .·:;+*x%#@";
-function shade(mat, lum, px,py,pz, t, dist, nf, day){
-  nf = nf || 0; day = day || 0;
-  let pathF = 0;
+
+/* ---------- palette: every material gets six shades ----------
+   In pelican.ride's manner: each material owns a ladder of NSH=6
+   colours between two hand-picked endpoints, emitted once as CSS
+   classes in <style id="pal">. A frame is then built from class
+   spans only — no per-cell inline styles, no invented colours:
+   the light of the hour (LF, the ambient floor, the day scale)
+   moves a cell UP or DOWN its material's ladder, nothing more.  */
+const NSH = 6;
+const M_CLOUD = 9, M_PATH = 10;
+const MATS = {
+  1:[[74,48,24],[176,128,66]],    /* wood — ochre */
+  2:[[14,62,34],[46,168,96]],     /* leaf — malachite */
+  3:[[146,100,20],[255,196,64]],  /* harp — bronze to gold leaf */
+  4:[[30,70,28],[84,156,64]],     /* bank — malachite grass */
+  5:[[10,90,95],[120,215,200]],   /* water — aquamarine */
+  6:[[66,52,50],[168,138,128]],   /* stone — warm rose-grey */
+  7:[[20,64,28],[128,170,70]],    /* reed — green-gold */
+  8:[[26,30,74],[72,92,178]],     /* cloth — lapis indigo */
+  9:[[58,64,86],[240,244,238]],   /* cloud */
+  10:[[110,84,44],[214,186,128]]  /* the worn path — ochre to sand */
+};
+/* single-colour specials, classes above the ladders */
+const CLS_MOON=66, CLS_HALO=67, CLS_BIRD=68, CLS_GLINT=69, CLS_GLITTER=70, CLS_SUN=71;
+(function buildPalette(){
+  let css = 'pre#s i{font-style:normal;font-weight:normal}';
+  for (const m in MATS){
+    const a = MATS[m][0], b = MATS[m][1];
+    for (let s=0;s<NSH;s++){
+      const t = Math.pow(s/(NSH-1), 0.85);
+      const c0 = Math.round(a[0]+(b[0]-a[0])*t), c1 = Math.round(a[1]+(b[1]-a[1])*t), c2 = Math.round(a[2]+(b[2]-a[2])*t);
+      css += '.c'+(m*NSH+s)+'{color:rgb('+c0+','+c1+','+c2+')}';
+    }
+  }
+  css += '.c'+CLS_MOON+'{color:rgb(198,203,210)}';
+  css += '.c'+CLS_HALO+'{color:rgb(156,162,170)}';
+  css += '.c'+CLS_BIRD+'{color:rgb(38,36,44)}';
+  css += '.c'+CLS_GLINT+'{color:rgb(240,248,244)}';
+  css += '.c'+CLS_GLITTER+'{color:rgb(186,191,198)}';
+  css += '.c'+CLS_SUN+'{color:rgb(255,216,130)}';
+  try { const el = document.getElementById('pal'); if (el) el.textContent = css; } catch(e){}
+})();
+
+/* ---------- glyph ramps: each material draws with its own hand ---------- */
+const RAMP_STD   = " .:-=+*#%@";
+const RAMP_LEAF  = " .,-~:;+*#@";   /* feathery strokes for the willow */
+const RAMP_WATER = " .~-:=+*#@";    /* wavelets */
+const RAMP_BANK  = " .,'`:;+*#";    /* grass blades among the strokes */
+const RAMP_STONE = " .:+#%@";       /* blocky */
+const RAMP_HARP  = " .:-=+*#@";     /* plus string '|' and sparkle '*' overlays */
+const RAMP_REED  = " .:|;+*#@";
+const rampCh = (r,l)=> r[clamp(Math.round(l*(r.length-1)),0,r.length-1)];
+function glyphFor(mat, lum, px,py,pz, sp){
+  switch(mat){
+    case M_LEAF:  return rampCh(RAMP_LEAF, lum<0.34 ? Math.max(0, lum-0.08) : lum);
+    case M_WATER: return rampCh(RAMP_WATER, lum);
+    case M_BANK: {
+      if (lum>0.22 && lum<0.75){
+        const gh = noise3(px*6.1, 8.8, pz*6.1);
+        if (gh>0.66) return gh>0.84 ? '"' : "'";
+        if (gh>0.50) return '|';
+      }
+      return rampCh(RAMP_BANK, lum);
+    }
+    case M_STONE: return rampCh(RAMP_STONE, lum);
+    case M_HARP: {
+      if (sp>0.55) return '*';                       /* the gold catches fire */
+      const fr = px*20 - Math.floor(px*20);
+      if (fr<0.30 && lum>0.18) return '|';           /* strings */
+      return rampCh(RAMP_HARP, lum);
+    }
+    case M_REED:  return rampCh(RAMP_REED, lum);
+    case M_PATH:  return rampCh(RAMP_BANK, lum);
+    default:      return rampCh(RAMP_STD, lum);
+  }
+}
+
+/* shade(): continuous lum in — a glyph and a ladder class out.
+   Returns [char, classIndex]; classIndex -1 means "bare" (sky). */
+function shade(mat, lum, px,py,pz, t, dist, nf, day, sp){
+  nf = nf || 0; day = day || 0; sp = sp || 0;
+  let effMat = mat, pathF = 0;
   if(mat===M_BANK && pz > -0.4 && pz < 4.0){
     const pd = Math.abs(px - pathX(pz));
     pathF = 1 - sstep(0.12, 0.52, pd);
     lum = clamp(lum + 0.17*pathF, 0, 1);   // the worn path
+    if (pathF > 0.55) effMat = M_PATH;     // sand has its own ladder
   }
-  lum = clamp(lum, 0, 1);
-  const fog = sstep(11, 20, dist);
-  let r,g,b;
-  switch(mat){
-    case M_WOOD:  r=mix(74,176,lum);  g=mix(48,128,lum);  b=mix(24,66,lum); break;
-    case M_LEAF:  r=mix(14,46,lum);   g=mix(62,168,lum);  b=mix(34,96,lum); break;
-    case M_REED:  r=mix(20,128,lum);  g=mix(64,170,lum);  b=mix(28,70,lum); break;
-    case M_HARP:  r=mix(146,255,lum); g=mix(100,196,lum); b=mix(20,64,lum); break;
-    case M_BANK:  r=mix(30,84,lum);   g=mix(70,156,lum);  b=mix(28,64,lum); break;
-    case M_STONE: r=mix(66,168,lum);  g=mix(52,138,lum);  b=mix(50,128,lum); break;
-    case M_CLOTH: r=mix(26,72,lum);   g=mix(30,92,lum);   b=mix(74,178,lum); break;
-    case M_WATER: {
-      /* reflections: Babylon and the palm from the far shore, the willow from this one */
-      const wob = Math.sin(pz*3.1 + t*0.9)*0.09;
-      const rxp = px + wob;
-      let prof = 0;
-      for(let i=0;i<BABYLON.length;i++){ const B=BABYLON[i]; if(Math.abs(rxp-B[0]) < B[3]) prof = Math.max(prof, B[1]+B[4]); }
-      prof = Math.max(prof, 3.3*Math.max(0, 1 - Math.abs(rxp-5.1)/1.8));
-      let refl = clamp(prof*0.30 - ((-pz) - 8.8)*0.26, 0, 1);
-      const profW = 3.6*Math.max(0, 1 - Math.abs(rxp-0.3)/3.4);
-      refl = Math.max(refl, clamp(profW*0.30 - ((-pz) - 0.9)*0.30, 0, 1));
-      refl *= 0.72 + 0.28*Math.sin(pz*7.0 - t*1.6);
-      const glint = Math.sin(px*3.1 + t*1.7 + Math.sin(pz*4.3 - t*1.15)*2.2);
-      const moonCol = Math.exp(-((px+1.2)*(px+1.2))/1.3) * nf;
-      if(glint > 0.94 - moonCol*0.13){
-        return moonCol > 0.35 && glint <= 0.94 ? ['*', 'rgb(186,191,198)'] : ['*', 'rgb(240,248,244)'];
-      }
-      lum = clamp(lum*0.7 + (glint*0.5+0.5)*0.20, 0, 1);
-      r=mix(10,120,lum); g=mix(90,215,lum); b=mix(95,200,lum);
-      r=mix(r,10,refl*0.5); g=mix(g,54,refl*0.5); b=mix(b,60,refl*0.5);
-      break;
+  /* per-material specular, pelican's shadeRig terms folded into lum:
+     the harp glints hard, the leaves take a sheen, the wood a little */
+  if (mat===M_HARP) lum += sp*1.1;
+  else if (mat===M_LEAF) lum += sp*0.35;
+  else if (mat===M_WOOD) lum += sp*0.30;
+  else if (mat!==M_WATER) lum += sp*0.15;
+
+  if(mat===M_WATER){
+    /* reflections: Babylon and the palm from the far shore, the willow from this one */
+    const wob = Math.sin(pz*3.1 + t*0.9)*0.09;
+    const rxp = px + wob;
+    let prof = 0;
+    for(let i=0;i<BABYLON.length;i++){ const B=BABYLON[i]; if(Math.abs(rxp-B[0]) < B[3]) prof = Math.max(prof, B[1]+B[4]); }
+    prof = Math.max(prof, 3.3*Math.max(0, 1 - Math.abs(rxp-5.1)/1.8));
+    let refl = clamp(prof*0.30 - ((-pz) - 8.8)*0.26, 0, 1);
+    const profW = 3.6*Math.max(0, 1 - Math.abs(rxp-0.3)/3.4);
+    refl = Math.max(refl, clamp(profW*0.30 - ((-pz) - 0.9)*0.30, 0, 1));
+    refl *= 0.72 + 0.28*Math.sin(pz*7.0 - t*1.6);
+    const glint = Math.sin(px*3.1 + t*1.7 + Math.sin(pz*4.3 - t*1.15)*2.2);
+    const moonCol = Math.exp(-((px+1.2)*(px+1.2))/1.3) * nf;
+    if(glint > 0.94 - moonCol*0.13){
+      return ['*', (moonCol > 0.35 && glint <= 0.94) ? CLS_GLITTER : CLS_GLINT];
     }
-    default: r=g=b=120;
-  }
-  if(pathF > 0){   // the worn path reads as pale ochre sand through the malachite grass
-    r=mix(r,198,pathF*0.55); g=mix(g,168,pathF*0.55); b=mix(b,108,pathF*0.55);
+    lum = clamp(lum*0.7 + (glint*0.5+0.5)*0.20, 0, 1);
+    lum *= (1 - 0.45*refl);   /* reflections darken down the aquamarine ladder */
   }
   if(mat===M_BANK && pz > 0.1){   // fallen willow leaves in the grass
     const fl = noise3(px*5.1, 3.7, pz*5.1);
-    if(fl > 0.72){ r=mix(r,124,0.45); g=mix(g,110,0.45); b=mix(b,50,0.45); }
+    if(fl > 0.72 && effMat===M_BANK){ effMat = M_PATH; lum *= 0.8; }
   }
-  r=mix(r,96,fog*0.7); g=mix(g,104,fog*0.7); b=mix(b,128,fog*0.7);
-  /* daylight lift: the palette's bright endpoints cap out below noon brightness,
-     so scale the finished colour by day (day=0 at night: the dark is untouched) */
-  const dl = 1 + day*0.38; r=Math.min(255, r*dl); g=Math.min(255, g*dl); b=Math.min(255, b*dl);
-  let idx = Math.floor(lum*(RAMP.length-1));
-  if(mat===M_LEAF && lum<0.34) idx = Math.max(1, idx-1);
-  return [RAMP[idx], 'rgb('+(r|0)+','+(g|0)+','+(b|0)+')'];
+  /* distance fog no longer invents a colour: it pulls lum toward the
+     middle of the ladder, so far things flatten into their own hues */
+  const fog = sstep(11, 20, dist);
+  lum = mix(lum, 0.45, fog*0.7);
+  /* the day lift, folded into lum: noon climbs the ladders, night
+     (day=0) is untouched */
+  lum = clamp(lum * (1 + day*0.38), 0, 1);
+  const step = clamp(Math.floor(lum*NSH), 0, NSH-1);
+  return [glyphFor(effMat, lum, px,py,pz, sp), effMat*NSH + step];
 }
+
 
 /* ---------- camera & render ---------- */
 let az = 0.55, el = 0.05, rad = 8.6;
 /* low sun, front-left: it rakes the side of the tree the viewer sees */
 const SUN = (()=>{ const l=Math.hypot(-0.55,0.42,0.55); return [-0.55/l, 0.42/l, 0.55/l]; })();
+
+/* ---------- layout: the grid fits the frame, pelican-fashion ----------
+   Font size is chosen for ~200 columns across the available width,
+   the true char width is measured off a 100-M probe, and the rows
+   follow from the old 108:44 composition ratio, so the picture is
+   the same picture — only finer. Buffers are typed arrays, filled
+   per cell during the march and composed into class spans after. */
+let CW = 0;
+let DEP=null, FMAT=null, FLUM=null, FCH=null, FCLS=null;
+function allocBufs(){
+  const n = W*H;
+  DEP = new Float32Array(n); FMAT = new Uint8Array(n); FLUM = new Float32Array(n);
+  FCH = new Array(n); FCLS = new Int16Array(n);
+}
+function layout(){
+  let availW = 0;
+  if (typeof innerWidth !== 'undefined' && innerWidth > 0) availW = innerWidth - 50;
+  if (!availW){
+    try { const fr = document.getElementById('frame'); if (fr && fr.clientWidth > 300) availW = fr.clientWidth - 30; } catch(e){}
+  }
+  if (!availW || availW < 200) availW = 1250;
+  const fs = clamp(Math.floor(availW/(197*0.6)), 5, 14);
+  try { pre.style.fontSize = fs + 'px'; } catch(e){}
+  let cw = 0;
+  try {
+    pre.innerHTML = '<span id="mprobe">' + 'M'.repeat(100) + '</span>';
+    const mp = document.getElementById('mprobe');
+    if (mp && mp.getBoundingClientRect){
+      const r = mp.getBoundingClientRect();
+      if (r && r.width > 0) cw = r.width/100;
+    }
+  } catch(e){}
+  CW = cw > 0 ? cw : fs*0.6;
+  W = clamp(Math.floor(availW/CW), 60, 212);
+  H = clamp(Math.round(W*44/108), 30, 120);
+  allocBufs();
+}
+layout();
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', layout);
 
 function renderFrame(t, nf, day, gold){
   nf = nf || 0; day = day || 0; gold = gold || 0;
@@ -395,10 +586,10 @@ function renderFrame(t, nf, day, gold){
   const ux=ry*fz-rz*fy, uy=rz*fx-rx*fz, uz=rx*fy-ry*fx;
   const fov = 1.15, aspect = (H/W)*1.9;
 
-  let html = '', lastCol = null;
   for(let y=0;y<H;y++){
     const v = (1 - (y/(H-1))*2) * aspect;
     for(let x=0;x<W;x++){
+      const k = y*W + x;
       const u = ((x/(W-1))*2 - 1);
       let dx = fx*fov + rx*u + ux*v;
       let dy = fy*fov + ry*u + uy*v;
@@ -408,15 +599,20 @@ function renderFrame(t, nf, day, gold){
       let dist = 0, mat = 0, hitD = -1;
       let px=camX, py=camY, pz=camZ;
       for(let i=0;i<44;i++){
+        if(py > 6.4 && dy > 0.02) break;   // above the crown and rising: sky, stop marching
         const dd = mapD(px,py,pz, t);
-        if(dd < 0.012){ mat=_m; hitD=dist; break; }
-        dist += dd*0.88;
+        /* far field (dist>14) holds only exact SDFs — Babylon's boxes,
+           the palm, the ground — so it may march at full step with a
+           distance-grown epsilon; the near field keeps 0.92 / 0.012 */
+        const far = dist > 14;
+        if(dd < (far ? 0.012 + (dist-14)*0.008 : 0.012)){ mat=_m; hitD=dist; break; }
+        dist += dd * (far ? 1.0 : 0.92);
         if(dist > 26) break;
         px = camX + dx*dist; py = camY + dy*dist; pz = camZ + dz*dist;
       }
-      let ch, col;
+      let ch, cls;
       if(hitD >= 0){
-        let lum;
+        let lum, sp = 0;
         if(mat === M_WATER){
           lum = mix(0.44, 0.33, nf) + day*0.22;
         } else if(hitD > 14){
@@ -433,34 +629,33 @@ function renderFrame(t, nf, day, gold){
           if(mat===M_WOOD || mat===M_HARP) lum += rim*0.22;
           lum *= LF;
           if(mat===M_HARP) lum += nf*0.10;      // lamplight on the gold, even in the dark
+          /* Blinn specular against the low sun, pelican's shadeRig term */
+          let hx2=SUN[0]-dx, hy2=SUN[1]-dy, hz2=SUN[2]-dz;
+          const hl2 = Math.hypot(hx2,hy2,hz2)||1; hx2/=hl2; hy2/=hl2; hz2/=hl2;
+          sp = Math.pow(Math.max(0, nx*hx2+ny*hy2+nz*hz2), 28);
         }
-        const s = shade(mat, lum, px,py,pz, t, hitD, nf, day);
-        ch = s[0]; col = s[1];
+        const s = shade(mat, lum, px,py,pz, t, hitD, nf, day, sp);
+        ch = s[0]; cls = s[1];
+        DEP[k] = hitD; FMAT[k] = mat; FLUM[k] = lum;
       } else {
+        DEP[k] = -1; FMAT[k] = 0; FLUM[k] = 0;
         const g = clamp(dy*1.6+0.42, 0, 1);
         const dSun = Math.max(0, dx*SUN[0]+dy*SUN[1]+dz*SUN[2]);
         const sunAmt = Math.pow(dSun, 18) * (1 - nf*0.88) * (0.35 + gold*1.15 + day*0.2);
-        /* lapis zenith; the horizon pale aquamarine by day, warming to
-           vermilion-rose at the gold hours, both sinking to deep indigo at night */
-        const hzR = mix(196,150,day), hzG = mix(110,205,day), hzB = mix(84,195,day);
-        const hR = mix(mix(hzR,216,gold*0.5), 14, nf), zR = mix(mix(18,28,day), 8, nf);
-        const hG = mix(mix(hzG,110,gold*0.5), 18, nf), zG = mix(mix(36,58,day), 12, nf);
-        const hB = mix(mix(hzB,70,gold*0.5), 44, nf),  zB = mix(mix(102,150,day), 38, nf);
-        /* flat lapis: one colour for the whole sky this phase; only the
-           sun's glow is added on top of the field */
-        const rC = mix(hR, zR, 0.55)+sunAmt*175;
-        const gC = mix(hG, zG, 0.55)+sunAmt*112;
-        const bC = mix(hB, zB, 0.55)+sunAmt*40;
         const hsh = Math.sin(x*12.9898 + y*78.233)*43758.5453;
         const star = hsh - Math.floor(hsh);
-        ch = sunAmt > 0.5 ? '·' : (g > 0.35 && star > (0.996 - nf*0.020) ? '·' : (g < 0.30 && star > 0.90 ? '·' : ' '));
-        col = 'rgb('+(rC|0)+','+(gC|0)+','+(bC|0)+')';
+        /* the flat lapis field is the pre's background: sky cells are
+           bare spaces, and only the things IN the sky take a class */
+        ch = ' '; cls = -1;
+        if (sunAmt > 0.5){ ch = '·'; cls = CLS_SUN; }
+        else if (g > 0.35 && star > (0.996 - nf*0.020) && nf > 0.25){ ch = '·'; cls = CLS_HALO; }
         /* thin dusk clouds, drifting */
         const cl = noise3(dx*2.3 + t*0.010, dy*9.0, dz*2.3);
         const cloudAmt = sstep(0.36, 0.84, cl) * sstep(0.03, 0.22, dy) * (1 - nf*0.55);
         if(cloudAmt > 0.30){
           ch = cloudAmt > 0.62 ? ':' : '·';
-          col = 'rgb('+((rC+(mix(244,240,day)-rC)*cloudAmt*0.65)|0)+','+((gC+(mix(196,244,day)-gC)*cloudAmt*0.65)|0)+','+((bC+(mix(150,238,day)-bC)*cloudAmt*0.65)|0)+')';
+          const cloudLum = clamp((0.30 + 0.70*cloudAmt) * (1 - nf*0.55) * (1 + day*0.30), 0, 1);
+          cls = M_CLOUD*NSH + clamp(Math.floor(cloudLum*NSH), 0, NSH-1);
         }
         /* birds crossing at dusk */
         if(nf < 0.6){
@@ -470,26 +665,44 @@ function renderFrame(t, nf, day, gold){
             const ddx = (dx-bx2)*1.35, ddy = (dy-by2)*2.3;
             const flap = 0.5 + 0.5*Math.sin(t*7 + bi2*1.9);
             const wy = Math.abs(ddx)*0.85*flap;
-            if(Math.abs(ddx) < 0.05 && Math.abs(ddy-wy) < 0.010){ ch='v'; col='rgb(38,36,44)'; break; }
+            if(Math.abs(ddx) < 0.05 && Math.abs(ddy-wy) < 0.010){ ch='v'; cls=CLS_BIRD; break; }
           }
         }
         /* the moon, up as the night comes on */
         const md = dx*(-0.19) + dy*0.25 + dz*(-0.95);
         const moonAmt = sstep(0.25, 0.9, nf);
         if(moonAmt > 0.02){
-          if(md > 0.99820){ ch='@'; col='rgb(198,203,210)'; }
-          else if(md > 0.9945 && ch === ' '){ ch='·'; col='rgb(156,162,170)'; }
+          if(md > 0.99820){ ch='@'; cls=CLS_MOON; }
+          else if(md > 0.9945 && ch === ' '){ ch='·'; cls=CLS_HALO; }
         }
-        if(ch === ' ' && lastCol) col = lastCol;
       }
-      if(col !== lastCol){ html += (lastCol===null?'':'</span>') + '<span style="color:'+col+'">'; lastCol = col; }
-      html += ch;
+      FCH[k] = ch; FCLS[k] = cls;
     }
+  }
+  /* compose: runs of one class become one <i>; spaces stay bare so
+     the flat sky shows through */
+  let html = '';
+  for(let y=0;y<H;y++){
+    let run = '', cur = -2;
+    for(let x=0;x<W;x++){
+      const k = y*W + x, ch = FCH[k], cls = FCLS[k];
+      if (ch === ' ' || cls < 0){
+        if (cur >= 0){ html += '<i class="c'+cur+'">'+run+'</i>'; run=''; cur=-2; }
+        html += ' ';
+        continue;
+      }
+      if (cls !== cur){
+        if (cur >= 0) html += '<i class="c'+cur+'">'+run+'</i>';
+        run = ''; cur = cls;
+      }
+      run += ch;
+    }
+    if (cur >= 0) html += '<i class="c'+cur+'">'+run+'</i>';
     html += '\n';
   }
-  if(lastCol!==null) html += '</span>';
   pre.innerHTML = html;
 }
+
 
 /* ---------- interaction ---------- */
 let dragging=false, px0=0, py0=0;
