@@ -32,6 +32,9 @@
   #verse .initial.sm{width:56px;height:63px;margin:3px 10px 0 0}
   #verse .initial.sm .glyph{font-size:40px}
   #verse.mode-both{max-width:1060px}
+  #verse.mode-english{max-width:660px}
+  #verse.mode-english .eng p{font-family:'EB Garamond',Georgia,serif;font-size:22px;
+    line-height:1.62;color:#2e2418}
   #psalm.both{display:grid;grid-template-columns:1fr 1fr;gap:6px 46px;align-items:start}
   @media (max-width:760px){#psalm.both{grid-template-columns:1fr;gap:28px 0}}
   .tgl{display:flex;gap:8px;justify-content:center;margin:-4px 0 22px}
@@ -514,6 +517,7 @@ function shade(mat, lum, px,py,pz, t, dist, nf, day, sp){
   /* the day lift, folded into lum: noon climbs the ladders, night
      (day=0) is untouched */
   lum = clamp(lum * (1 + day*0.38), 0, 1);
+  lum = clamp((lum-0.40)*1.15+0.40, 0, 1);   // widen the ladder: steps sit further apart, forms read at small sizes
   const step = clamp(Math.floor(lum*NSH), 0, NSH-1);
   return [glyphFor(effMat, lum, px,py,pz, sp), effMat*NSH + step];
 }
@@ -544,7 +548,7 @@ function layout(){
     try { const fr = document.getElementById('frame'); if (fr && fr.clientWidth > 300) availW = fr.clientWidth - 30; } catch(e){}
   }
   if (!availW || availW < 200) availW = 1250;
-  const fs = clamp(Math.floor(availW/(197*0.6)), 5, 14);
+  const fs = clamp(Math.floor(availW/(197*0.6)), 8, 14);
   try { pre.style.fontSize = fs + 'px'; } catch(e){}
   let cw = 0;
   try {
@@ -794,13 +798,13 @@ let nightCur = 0, answered = false;
     engEl.style.display = (m === 'latin') ? 'none' : '';
     document.querySelectorAll('.tgl button').forEach(b =>
       b.classList.toggle('on', b.dataset.m === m));
-    try{ localStorage.setItem('sf-mode', m); }catch(e){}
+    try{ localStorage.setItem('sf-mode2', m); }catch(e){}
   }
   document.querySelectorAll('.tgl button').forEach(b =>
     b.addEventListener('click', ()=> setMode(b.dataset.m)));
-  let start = 'both';
-  try{ start = localStorage.getItem('sf-mode') || 'both'; }catch(e){}
-  setMode(['latin','both','english'].includes(start) ? start : 'both');
+  let start = 'english';
+  try{ start = localStorage.getItem('sf-mode2') || 'english'; }catch(e){}
+  setMode(['latin','both','english'].includes(start) ? start : 'english');
 })();
 /* a whole day turns over the scene on its own slow round:
    first light, sunrise, morning, noon, afternoon, the golden
