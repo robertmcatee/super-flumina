@@ -27,8 +27,10 @@ Record — the page as artwork. Ground and ink are the Record pair, and the psal
 - No local copy of any shared block in the code: no local Tobacco Serif `@font-face`, no local ribbon markup/CSS, no local `.mc`, no grouped-footer block. There is no `data-estate-footer` placeholder; the menu instead ends with a plain colophon paragraph (`Robert McAtee · San Antonio, Texas · robertmcatee.net`, class `.src`) — the grouped footer does not stand on this page, per STANDARDS-QC.
 - **Flag (repo hygiene, not a code violation):** the repo root holds unreferenced font files `fonts/TobaccoSerif-Regular.otf`, `-Bold.otf`, `-Italic.otf`, `-BoldItalic.otf`. Nothing in `index.html` references `fonts/`; the page's Tobacco Serif comes from the kit alone. The files are dead weight and a future local-copy trap — recorded here, not removed (this pass changes no code).
 
-## Dark mode
+## Dark mode — the canon exception
 
 None by `prefers-color-scheme` — there is no such query in the code. Darkness is the page's own day cycle (above): night is a phase of the artwork, reached on the 480-second round or parked with the Night toggle.
+
+When the Record register's canon night scheme (Style of Record, "The night scheme," ruled 2027-01-02) was applied across the register, this page was censused for it and stands as the register's **documented exception** (recorded in the canon's register of sites, 2027-01-02). The census: the body ground is Record paper and the body text Record ink, and the menu overlay's ground is the Record pair as a gradient (`#fdfaf1` → `#f7f1e1`) — but the scene itself is a fixed artwork whose light the script paints phase by phase, canvas included, so inverting the canvas would fight the day cycle; and the menu leaf's text is a manuscript palette of its own (ink `#2e2418`, gloss `#57452a`, secondary `#6b5836`, rubric `#9e2b25`, lapis and gold initial), not Record-token text, so the scheme's by-role mapping has nothing sound to take hold of. The Record night scheme is therefore not applied here, and no `prefers-color-scheme` block is to be added without a ruling.
 
 Design changes are made in this file first, then in code.
